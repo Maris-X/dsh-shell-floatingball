@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import os
@@ -17,8 +18,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -383,8 +382,8 @@ class PetConfig:
 class StateClient:
     """轮询 DSH 的 /plugins/<PLUGIN_ID>/state。
 
-    DSH 的端口**每次启动都会变**（实测见过 2584 / 7486 / 10501 / 13434），
-    所以不能写死端口。策略：
+    托管启动时，只直连宿主传入的回环端口，不走代理、重定向或端口扫描。
+    手动启动且没有专用密钥时才沿用旧宿主的发现策略：
       1. 先用配置里的端口试；
       2. 连不上就自动扫描本机回环端口，找到第一个能应答 pearl-shell 的；
       3. 断线后定期重扫，跟随 DSH 重启。
@@ -396,12 +395,20 @@ class StateClient:
     SCAN_BATCH = 400          # 每轮探测的端口数，避免一次开太多连接
 
     def __init__(self, port: int) -> None:
-        self.port = int(port)
+        self._key = os.environ.get("DSH_PET_KEY")
+        self._managed_port = None
+        if self._key is not None or "DSH_PET_PORT" in os.environ:
+            raw = os.environ.get("DSH_PET_PORT", "")
+            if not (self._key and len(self._key) == 64 and all(c in "0123456789abcdef" for c in self._key)
+                    and raw.isdecimal() and len(raw) <= 5 and 1 <= int(raw) <= 65535):
+                raise ValueError("invalid desktop bridge parameters")
+            self._managed_port = int(raw)
+        self.port = self._managed_port or int(port)
         self.latest: dict[str, Any] = {}
         self.online = False
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._known_ports: list[int] = [int(port)]
+        self._known_ports: list[int] = [self.port]
         self._scan_cursor = 0
         self._fail_streak = 0
 
@@ -413,9 +420,32 @@ class StateClient:
         self._stop.set()
 
     def set_port(self, port: int) -> None:
+        if self._managed_port is not None:
+            return
         self.port = int(port)
         if self.port not in self._known_ports:
             self._known_ports.insert(0, self.port)
+
+    def _request(self, port: int, timeout: float, patch: dict | None = None) -> bytes:
+        if self._managed_port is not None and port != self._managed_port:
+            raise ValueError("unexpected desktop bridge port")
+        headers = {"Accept": "application/json"}
+        if self._key:
+            headers["Authorization"] = "Bearer " + self._key
+        method, route, body = "GET", "state", None
+        if patch is not None:
+            method, route = "PATCH", "config"
+            headers["Content-Type"] = "application/json"
+            body = json.dumps(patch, ensure_ascii=False).encode("utf-8")
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+        try:
+            conn.request(method, f"/plugins/{PLUGIN_ID}/{route}", body, headers)
+            response = conn.getresponse()
+            if not 200 <= response.status < 300:
+                raise OSError(f"desktop bridge HTTP {response.status}")
+            return response.read()
+        finally:
+            conn.close()
 
     def push_config(self, patch: dict, timeout: float = 1.5) -> bool:
         """把本机改动写回插件：PATCH /plugins/<PLUGIN_ID>/config。
@@ -432,32 +462,18 @@ class StateClient:
         if not isinstance(patch, dict) or not patch:
             return False
         try:
-            url = "http://127.0.0.1:%d/plugins/%s/config" % (int(self.port), PLUGIN_ID)
-            body = json.dumps(patch, ensure_ascii=False).encode("utf-8")
-            req = urllib.request.Request(
-                url,
-                data=body,
-                method="PATCH",
-                headers={
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return 200 <= int(getattr(resp, "status", 200)) < 300
-        except Exception:
+            self._request(self.port, timeout, patch)
+            return True
+        except (OSError, http.client.HTTPException, TypeError, ValueError):
             return False
 
     # ── 单次探测 ──
     def _probe(self, port: int, timeout: float = 0.35) -> dict[str, Any] | None:
         try:
-            url = "http://127.0.0.1:%d/plugins/%s/state" % (port, PLUGIN_ID)
-            req = urllib.request.Request(url, headers={"Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+            data = json.loads(self._request(port, timeout))
             if isinstance(data, dict) and data.get("ok"):
                 return data
-        except Exception:
+        except (OSError, http.client.HTTPException, ValueError):
             return None
         return None
 
@@ -512,6 +528,8 @@ class StateClient:
                 self.online = True
                 return True
 
+        if self._managed_port is not None:
+            return False
         candidates = self._listening_ports()
         # 优先测 10000 以上的高位端口（DSH 桌面版实测落在这里）
         candidates.sort(key=lambda p: (p < 10000, p))
@@ -541,7 +559,7 @@ class StateClient:
                 self.online = False
                 self._fail_streak += 1
                 # 连续失败 3 次（约 2 秒）就开始找新端口
-                if self._fail_streak >= 3:
+                if self._managed_port is None and self._fail_streak >= 3:
                     self._find_port()
                     self._fail_streak = 0
             self._stop.wait(POLL_INTERVAL)

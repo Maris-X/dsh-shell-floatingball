@@ -76,7 +76,7 @@ a = Analysis(
     binaries=[],
     # 动画素材不经过 datas（那会落到 _internal/anim，和运行时路径对不上），
     # 改由 build 后的拷贝步骤放到 exe 同级 anim/，见 _swap_dist.ps1 / _pack.ps1。
-    datas=[],
+    datas=[(os.path.join(SPECPATH, "pet-protocol.txt"), ".")],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

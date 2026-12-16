@@ -7,14 +7,16 @@
 
 ## 一、安装插件本体
 
+插件 **v1.1.0** 要求 DSH `^0.3.0-rc.2`，本次实测版本为 `0.3.0-rc.2`。旧版插件的适用范围见 [README](README.md)。
+
 ### 0. 最省事的方式（推荐）
 
 **方式 A · 让 AI 帮你装。** 把这段整段复制给 AI 助手：
 
 > 帮我在 DeepSeek Harness（DSH）里安装插件 `dsh-shell-floatingball`：
-> 打开 DSH → 插件 → 添加插件，粘贴包名 `dsh-shell-floatingball` 安装；装完重启一次 DSH。
+> 先核对待安装版本和宿主是否兼容，不兼容请停止。打开 DSH → 插件 → 添加插件，粘贴包名 `dsh-shell-floatingball` 安装；装完重启一次 DSH。
 > 然后确认三件事：设置页出现「珍珠贝悬浮球」分组、桌面出现珍珠贝悬浮球、
-> `http://127.0.0.1:<当前端口>/plugins/dsh-shell-floatingball/state` 返回 JSON。
+> 左键打开球的状态面板，确认不再显示「未连接」。
 > 桌面球是插件首次启动时自动从 GitHub Releases 下载的（约 75 MB）；
 > 如果没出现，按 README 里「如果自动下载失败」那一节手动放一次。
 
@@ -63,14 +65,8 @@ cmd /c mklink /J "$env:DSH_HOME\profiles\desktop\node_modules\dsh-shell-floating
 ### 3. 重启 DSH
 
 宿主侧代码（`index.js` / `cordis.patch.yml`）只在启动时加载，改完不重启不生效。
-重启后进入 **设置**，应该能看到「珍珠贝悬浮球」分组；接口也可以自测：
-
-```powershell
-# 端口每次启动都变，先在设置页或日志里找到当前端口
-curl http://127.0.0.1:<端口>/plugins/dsh-shell-floatingball/state
-```
-
-返回 JSON 就说明宿主侧起来了。
+重启后进入 **设置**，应该能看到「珍珠贝悬浮球」分组。发起一次对话，在桌面球面板核对状态变化。
+v1.1.0 对 `/state` 和 `/config` 启用认证。未登录、无专用凭据的请求返回 `401` 是正常行为，不能据此判断桌面球断线。
 
 ---
 
@@ -80,12 +76,11 @@ curl http://127.0.0.1:<端口>/plugins/dsh-shell-floatingball/state
 
 ### 方式 A：用打包好的（推荐给只是试试的人）
 
-1. 去 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases) 挑**带 `win64.zip` 附件**的那一版
-   （没有附件的版本只有源码，里面不含桌面球），下载它的 `…-win64.zip`
+1. 插件 v1.1.0 请从 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases) 下载 `dsh-shell-floatingball-v1.1.0-win64.zip`，没有对应附件时不要用旧包代替。
 2. 解压到 `...\vendor\dsh-shell-floatingball\desktop-pet\dist\DSH珍珠贝悬浮球\`
-3. 重启 DSH（或右键托盘 → 退出后重开）
+3. 重启 DSH，让宿主启动桌面球并传入专用凭据。
 
-> 插件只判断这个文件夹和 exe 在不在，不校验版本号。其实多数时候你**不需要手动做这一步**：
+> 请保留整个目录，包括 `_internal/pet-protocol.txt` 协议标记。多数时候你**不需要手动做这一步**：
 > 插件第一次启动时会自己下载并解压；只有公司网络拦 GitHub 之类的情况下才需要手动放。
 
 目录里应该长这样：
@@ -119,7 +114,7 @@ cd vendor\dsh-shell-floatingball\desktop-pet
 python pet.py
 ```
 
-调试够用；但源码模式没有单实例互斥量的完整保护，建议调试时先退出正式版。
+仅供界面调试。直接启动没有宿主下发的凭据，不能验证托管连接；源码模式也没有完整的单实例保护。
 
 ---
 
@@ -185,5 +180,4 @@ python pet.py
 
 **端口对不上**
 
-- 桌面球不写死端口：它扫回环端口找 `/plugins/dsh-shell-floatingball/state`，
-  找不到就把自己显示成灰色的「未连接」
+- 托管模式由宿主指定当前端口，不扫描其它端口。请确认使用配套桌面包并由 DSH 拉起，不要单独双击 EXE。

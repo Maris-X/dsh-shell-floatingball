@@ -3,7 +3,7 @@
  *
  * 职责：把 DSH 的 `session/event` 事件流翻译成
  *   IDLE / THINKING / WORKING / WAITING / SUCCESS / ERROR / DISCONNECTED
- * 七个状态 + 中文提示文案，并对外暴露两个本地只读调试接口：
+ * 七个状态 + 中文提示文案，通过两个受保护的本地接口提供状态和配置同步：
  *   GET   /plugins/dsh-shell-floatingball/state   —— 调试快照（供设置页与桌面球轮询）
  *   GET   /plugins/dsh-shell-floatingball/config  —— 当前配置
  *   PATCH /plugins/dsh-shell-floatingball/config  —— 改配置（只允许白名单键）
@@ -14,6 +14,7 @@
 import { isVolatile } from "@deepseek-ai/cosmokit";
 import z from "@deepseek-ai/schemastery";
 import { spawn } from "node:child_process";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -924,6 +925,22 @@ function localSettingsScope(initial) {
 const CONFIG_ENDPOINT = "/plugins/dsh-shell-floatingball/config";
 const STATE_ENDPOINT = "/plugins/dsh-shell-floatingball/state";
 
+// 桌面球没有浏览器 Cookie。只为本进程托管的球签发插件专用随机密钥，
+// 不注册全局登录 Provider，不索取 DSH 令牌。随 supervisor 跨 fiber 重挂载复用。
+const petKey = randomBytes(32).toString("hex");
+const petAuthorization = Buffer.from(`Bearer ${petKey}`);
+
+function petRouteAuth(method) {
+	return (request) => {
+		// 其它请求（含 Web 设置页）仍走 DSH 的 Peer 认证。
+		if (!PET_STATE.started || !PET_STATE.enabled || PET_STATE.stopping || request.method !== method) return "required";
+		const value = request.headers.authorization;
+		if (typeof value !== "string" || Buffer.byteLength(value) !== petAuthorization.length) return "required";
+		// 仅此 exact 路由、此方法已经通过专用认证；宿主来源检查和 guardLocal 照常执行。
+		return timingSafeEqual(Buffer.from(value), petAuthorization) ? "anonymous" : "required";
+	};
+}
+
 function jsonResponse(res, status, body) {
 	const payload = JSON.stringify(body);
 	res.writeHead(status, {
@@ -1174,26 +1191,25 @@ function mount(ctx, config = {}) {
 	//
 	// 所以现在：老实挂在 ctx.effect 上，随 fiber 生命周期走。
 	// 插件启用则路由在、插件停用则路由跟着消失（不再有僵尸响应）。
-	// 注册前仍用 match() 自查，避免重复注册抛 duplicate exact route。
+	// 由 register 判断 exact 冲突，不调用私有 match（它也会命中公共前缀）。
 	const webServer = typeof ctx.get === "function" ? ctx.get("webServer") : ctx.webServer;
 	const disposers = [];
 	if (webServer === undefined || webServer === null) {
 		logger.warn?.("dsh-shell-floatingball: webServer 不可用，本地路由未注册（/state、/config 将不可用）");
 	} else {
-		const registerRoute = (path, handler) => {
+		const registerRoute = (path, handler, petMethod) => {
 			try {
-				if (typeof webServer.match === "function" && webServer.match(path) !== undefined) return undefined;
-				return webServer.register({ kind: "exact", path, handler });
+				return webServer.register({ kind: "exact", path, handler, auth: petRouteAuth(petMethod) });
 			} catch (error) {
 				logger.warn?.(`dsh-shell-floatingball: route ${path} not registered: ${error?.message ?? error}`);
 				return undefined;
 			}
 		};
-		const offState = registerRoute(STATE_ENDPOINT, stateHandler);
-		const offConfig = registerRoute(CONFIG_ENDPOINT, createConfigHandler({ get: () => ({ ...config$ }), update: (patch) => settings.update?.(patch) }));
+		const offState = registerRoute(STATE_ENDPOINT, stateHandler, "GET");
+		const offConfig = registerRoute(CONFIG_ENDPOINT, createConfigHandler({ get: () => ({ ...config$ }), update: (patch) => settings.update?.(patch) }), "PATCH");
 		if (typeof offState === "function") disposers.push(offState);
 		if (typeof offConfig === "function") disposers.push(offConfig);
-		logger.info?.("dsh-shell-floatingball: local routes registered");
+		if (offState && offConfig) logger.info?.("dsh-shell-floatingball: local routes registered");
 	}
 
 	// ── 桌面悬浮球进程管理（自动启动 / 随 DSH 退出）──
@@ -1201,7 +1217,7 @@ function mount(ctx, config = {}) {
 	// 为什么不用 ctx.effect 挂清理：DSH 重载 profile 条目时 effect disposer 会执行，
 	// 那样一重载就把主人的球杀了。这里要的是「随 DSH 进程退出」——
 	// 所以挂在 process 级事件上，并用 `unref` 保证不阻止进程退出。
-	startPetSupervisor(ctx, config$, logger);
+	if (disposers.length === 2) startPetSupervisor(webServer, config$, logger);
 
 	ctx.effect?.(
 		() => () => {
@@ -1239,7 +1255,10 @@ function mount(ctx, config = {}) {
 // npm / GitHub 装法只带插件本体（几十 KB），75 MB 的 PyInstaller 产物不在包里。
 // 第一次启动发现 exe 缺失就从 Releases 拉一份、解压到 desktop-pet/dist/，
 // 这样用户只需要「装插件」这一条命令。
-const PET_BUNDLE_VERSION = "1.0.0";
+// 首个支持专用认证的桌面资源包；旧包即使存在也不能用于新链路。
+const PET_BUNDLE_VERSION = "1.1.0";
+// 与资源包一起更新。校验失败时不得解压覆盖原安装或启动下载的程序。
+const PET_BUNDLE_SHA256 = "6ee398c07f7deff5a0f401e94565ebadd36574653395b08703fe5c5ff1b0916e";
 const PET_BUNDLE_URL = "https://github.com/Maris-X/dsh-shell-floatingball/releases/download/"
 	+ `v${PET_BUNDLE_VERSION}/dsh-shell-floatingball-v${PET_BUNDLE_VERSION}-win64.zip`;
 
@@ -1272,6 +1291,7 @@ function ensurePetBundle(logger) {
 		"  } else {",
 		"    Invoke-WebRequest -Uri $env:DSH_PET_URL -OutFile $tmp -UseBasicParsing",
 		"  }",
+		`  if ((Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash -ne '${PET_BUNDLE_SHA256}') { throw 'desktop bundle SHA256 mismatch' }`,
 		"  Expand-Archive -LiteralPath $tmp -DestinationPath $env:DSH_PET_DIST -Force",
 		"} finally {",
 		"  Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue",
@@ -1310,7 +1330,7 @@ function ensurePetBundle(logger) {
 	return PET_STATE.bundlePromise;
 }
 
-function startPetSupervisor(ctx, config, logger) {
+function startPetSupervisor(webServer, config, logger) {
 	if (PET_STATE.started) {
 		PET_STATE.refresh(config);
 		return;
@@ -1319,7 +1339,7 @@ function startPetSupervisor(ctx, config, logger) {
 	if (!exe) {
 		// 第一次装：先下二进制，成功后再回来走正常启动流程
 		ensurePetBundle(logger).then((ok) => {
-			if (ok) startPetSupervisor(ctx, config, logger);
+			if (ok) startPetSupervisor(webServer, config, logger);
 			else logger.warn?.("dsh-shell-floatingball: 桌面球不可用，可从 Releases 手动下载后解压到 desktop-pet/dist/");
 		});
 		return;
@@ -1341,8 +1361,14 @@ function startPetSupervisor(ctx, config, logger) {
 			// 而且不抛异常、pet-error.log 里什么都没有。
 			// 2026-10-18 用矩阵实验确认：detached=true + windowsHide=true 必现不可见，
 			// 只把 windowsHide 改成 false 就正常。用户手动双击 exe 也正常。
+			const port = webServer.port;
+			if (webServer.protocol !== "http:" || webServer.host !== "127.0.0.1" || !Number.isInteger(port) || port < 1 || port > 65535) {
+				logger.warn?.("dsh-shell-floatingball: 桌面球需要已就绪的本机 HTTP 监听地址 127.0.0.1");
+				return;
+			}
 			const child = spawn(exe, [], {
 				cwd: dirname(exe),
+				env: { ...process.env, DSH_PET_PORT: String(port), DSH_PET_KEY: petKey },
 				detached: true,
 				stdio: "ignore"
 			});
@@ -1425,7 +1451,9 @@ function resolvePetExe() {
 	];
 	for (const candidate of candidates) {
 		try {
-			if (statSync(candidate).isFile()) return candidate;
+			if (!statSync(candidate).isFile()) continue;
+			const protocol = join(dirname(candidate), "_internal", "pet-protocol.txt");
+			if (readFileSync(protocol, "utf8").trim() === "1") return candidate;
 		} catch {
 			// 继续找下一个
 		}
