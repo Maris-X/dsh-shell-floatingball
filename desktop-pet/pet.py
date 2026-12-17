@@ -49,6 +49,10 @@ from core import (
 )
 from sound import SoundPlayer
 
+# 与 index.js 的进程管理约定一致。独立启动时仍使用普通退出和本地重启。
+EXIT_USER_QUIT = 42
+EXIT_USER_RESTART = 43
+
 # 重启时传给新进程的参数：让它知道「别因为互斥量已被占用就退出，等一会儿再接管」。
 RESTART_FLAG = "--restart"
 # 新进程等旧进程释放互斥量的最长时长 / 重试间隔（秒）。
@@ -280,14 +284,17 @@ class WhaleBall(QWidget):
             return
         self.hide()
 
-    def _quit_app(self) -> None:
+    def _exit_app(self, code: int) -> None:
         self._save_position()
         if self._tray is not None:
             self._tray.hide()
-        QApplication.quit()
+        QApplication.exit(code)
+
+    def _quit_app(self) -> None:
+        self._exit_app(EXIT_USER_QUIT if os.environ.get("DSH_PET_KEY") else 0)
 
     def _restart_app(self) -> None:
-        """重启悬浮球：拉起一个新进程，然后退出自己。
+        """托管时交给宿主重启。独立运行时才自行启动新进程。
 
         三处坑（都在这里处理掉，别删注释）：
         1. **互斥量**：`Global\\DSHWhaleBallSingleton` 还在自己手里，新进程如果直接启动
@@ -297,6 +304,10 @@ class WhaleBall(QWidget):
            让 Qt 新窗口全部继承隐藏态（BUG-001 的教训，2026-10-18 踩过）。
         3. **先保存位置**：否则拖动后没松手就重启，位置会丢。
         """
+        if os.environ.get("DSH_PET_KEY"):
+            # 自行启动的后继进程不受宿主监听，之后点退出就无法通知宿主。
+            self._exit_app(EXIT_USER_RESTART)
+            return
         self._save_position()
         try:
             if getattr(sys, "frozen", False):
@@ -789,8 +800,7 @@ class WhaleBall(QWidget):
             self._restart_app()
             return
         elif chosen is quit_act:
-            self._save_position()
-            QApplication.quit()
+            self._quit_app()
             return
         self.cfg.save(config_path())
         self.update()

@@ -20,7 +20,8 @@
 
 > **安装前请先核对 DeepSeek Harness（DSH）版本。**
 >
-> - **v1.1.0**：要求 DSH `^0.3.0-rc.2`，实测宿主为 `0.3.0-rc.2`。请搭配支持专用认证的新版桌面球。
+> - **v1.1.1** 要求 DSH `^0.3.0-rc.2`，在 `0.3.0-rc.3` 上做了隔离测试。请搭配 v1.1.1 桌面包，旧版无法识别主动退出。
+> - **v1.1.0** 要求 DSH `^0.3.0-rc.2`，实测宿主为 `0.3.0-rc.2`。
 > - **v1.0.3 及更早版本**：适用于 DSH `>=0.2.0-rc.2 <0.3.0-rc.1`。在 DSH `0.3.0-rc.2` 上，旧球可能一直呈灰色、显示「未连接」。
 
 <div align="center">
@@ -60,7 +61,7 @@
 只有自动下载失败（公司网络拦 GitHub 之类）时才需要手动放一次，做法见
 [快速开始 → 如果自动下载失败](#如果自动下载失败)。手动下载入口是
 [Releases 列表](https://github.com/Maris-X/dsh-shell-floatingball/releases)——
-插件 v1.1.0 对应 v1.1.0 的 `win64.zip` 附件，旧版桌面球无法完成认证。
+请使用与插件版本一致的 `win64.zip` 附件。
 
 > 为什么分两处：桌面球是 75 MB 的 PyInstaller 产物，塞进 git 或 npm 包会让每次安装都背上这份体积；
 > 插件本体只有几十 KB，适合跟着代码走。
@@ -81,7 +82,7 @@
 
 ## 快速开始
 
-**版本要求：** 插件 v1.1.0 要求 DSH `^0.3.0-rc.2`。如果安装源仍提供旧版，请先核对本文顶部的兼容范围。
+**版本要求**　插件 v1.1.1 要求 DSH `^0.3.0-rc.2`。如果安装源仍提供旧版，请先核对本文顶部的兼容范围。
 
 桌面球（75 MB 的二进制）会在插件第一次启动时自己下载，你不用手动放文件。
 下面三条路挑一条，效果完全一样。
@@ -91,14 +92,14 @@
 把下面这段话整段复制给你正在用的 AI 助手（DSH 里的、Claude、ChatGPT 都行），它会照着做完：
 
 > 帮我在 DeepSeek Harness（DSH）里安装插件 `dsh-shell-floatingball`：
-> 先检查 DSH 和待安装插件的版本。v1.1.0 要求 DSH `^0.3.0-rc.2`，v1.0.3 及更早版本要求 `>=0.2.0-rc.2 <0.3.0-rc.1`。不兼容时请停止并提示我；
+> 先检查 DSH 和待安装插件的版本。v1.1.0 和 v1.1.1 要求 DSH `^0.3.0-rc.2`，v1.0.3 及更早版本要求 `>=0.2.0-rc.2 <0.3.0-rc.1`。不兼容时请停止并提示我。
 > 打开 DSH → 插件 → 添加插件，粘贴包名 `dsh-shell-floatingball` 安装；
 > 装完重启一次 DSH，然后确认三件事——设置页里出现「珍珠贝悬浮球」分组、
 > 桌面上出现珍珠贝悬浮球、左键打开状态面板不再显示「未连接」。
 > 桌面球是插件首次启动时自动从 GitHub Releases 下载的（约 75 MB）；
 > 如果它没出现，按项目 README 里「如果自动下载失败」那一节手动放一次。
 
-v1.1.0 的本地接口需要认证。用不带凭据的命令行请求 `/state` 返回 `401` 属正常现象，请在桌面球面板核对连接状态。
+从 v1.1.0 起，本地接口需要认证。用不带凭据的命令行请求 `/state` 返回 `401` 属正常现象，请在桌面球面板核对连接状态。
 
 ### 方式二：在 DSH 里粘一行
 
@@ -141,7 +142,7 @@ dsh plugin --profile <你的 profile> add github:Maris-X/dsh-shell-floatingball
 
 公司网络拦 GitHub、下载超时之类的情况，手动放一次就行（放好之后插件不会再下载）：
 
-1. 打开 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases)，插件 v1.1.0 请下载 `dsh-shell-floatingball-v1.1.0-win64.zip`。若附件尚未发布，请勿用旧包替代。
+1. 打开 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases)，插件 v1.1.1 请下载 `dsh-shell-floatingball-v1.1.1-win64.zip`。若附件尚未发布，请勿用旧包替代。
 2. 解压出来的 `DSH珍珠贝悬浮球\` 整个文件夹放到
    `<DSH 安装目录>\profiles\<profile>\vendor\dsh-shell-floatingball\desktop-pet\dist\`（没有 `dist` 就建一个）
 3. 重启 DSH
@@ -167,7 +168,8 @@ dsh plugin --profile <你的 profile> add github:Maris-X/dsh-shell-floatingball
 - **拖动**：按住球体拖，位置自动记住（换分辨率会自动拉回屏幕内）
 - **左键单击**：打开状态面板（当前状态、DSH 端口、进度）
 - **右键**：常用开关、设置、隐藏、退出
-- **托盘图标**：左键显示/隐藏，右键菜单同上
+- **托盘图标**支持显示、隐藏、设置和退出。
+- **退出悬浮球**后，桌面球会保持关闭，网页端仍可用。想在本次运行中恢复，请在 DSH 设置中关闭再打开“启用桌面悬浮球”。保持该选项开启时，下次启动 DSH 会自动显示桌面球。
 - **设置**：右键 → 设置…，改完保存会立刻回写给插件，也同步到 DSH 设置页
 
 ## 状态与配色
@@ -252,7 +254,7 @@ DSH 设置页里的分组（桌面球和网页端共用同一套配置）：
 ```bash
 cd desktop-pet
 python -m pip install PySide6 pyinstaller
-python -m PyInstaller pet.spec --noconfirm                  # onedir，产物在 dist_new/
+python -m PyInstaller --distpath dist_new pet.spec --noconfirm
 powershell -ExecutionPolicy Bypass -File _pack_anim.ps1      # 把 anim/ 和 sounds/ 拷到 exe 旁边
 ```
 

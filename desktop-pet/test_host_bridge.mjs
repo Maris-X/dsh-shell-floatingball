@@ -1,9 +1,10 @@
 // 用 DSH 自带的 Node 运行：ELECTRON_RUN_AS_NODE=1，DSH_INSTALL_DIR 指向 CLI 包。
-// 只在隔离进程中挂载真实 WebServer + Connection；不启动 GUI，不读写 profile。
+// 在隔离进程中挂载真实 WebServer + Connection，不读写 profile。--quit 另启离屏 Qt 子进程。
 // PET_PYTHON 指定 Python。加 --built 测试 dist_new 中 exe 内嵌的 core 和协议标记。
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { EventEmitter } from 'node:events';
+import { execFile, spawn } from 'node:child_process';
+import { EventEmitter, once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { readFileSync } from 'node:fs';
 import { createRequire, registerHooks } from 'node:module';
 import { join } from 'node:path';
@@ -26,13 +27,20 @@ const connection = requireHost('@deepseek-ai/dsh-client-connection');
 const pluginUrl = new URL('../index.js', import.meta.url).href;
 const built = process.argv.includes('--built');
 const dist = join(import.meta.dirname, 'dist_new', 'DSH珍珠贝悬浮球');
-const protocol = built ? readFileSync(join(dist, '_internal', 'pet-protocol.txt'), 'utf8').trim() : '1';
-let launch;
+const protocol = readFileSync(join(built ? join(dist, '_internal') : import.meta.dirname, 'pet-protocol.txt'), 'utf8').trim();
+let launch, child, launches = 0;
+const actions = [];
 globalThis.mockSpawn = (file, args, opts) => {
   assert.ok(file.endsWith('DSH珍珠贝悬浮球.exe'), 'must not download or launch any executable');
   assert.deepEqual(args, []);
   launch = opts.env;
-  return Object.assign(new EventEmitter(), { kill() {} });
+  launches++;
+  if (actions.length) {
+    child = spawn(process.env.PET_PYTHON || 'python', ['-B', 'test_pet_exit.py', actions.shift(), built ? join(dist, 'DSH珍珠贝悬浮球.exe') : ''],
+      { cwd: import.meta.dirname, env: launch, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, timeout: 10000 });
+    return child;
+  }
+  return child = Object.assign(new EventEmitter(), { kill() {} });
 };
 // 模拟已安装桌面包，并截获传给子进程的真实启动参数。只替换本插件的两个导入。
 const hooks = registerHooks({
@@ -111,7 +119,6 @@ try {
     }
   }
   console.log('PASS cross-site state reads and config writes denied; settings unchanged');
-  await unregister();
   const check = async expected => {
     const { stdout } = await promisify(execFile)(process.env.PET_PYTHON || 'python', ['-B', '-c', `
 import os, sys, types
@@ -152,6 +159,44 @@ print(c.state)
   await check('THINKING');
   event('turn/end', { turn: 1, reason: { kind: 'completed' } });
   await check('SUCCESS');
+  // --quit 使用独立的 Qt 事件循环，跑满 60 秒的退出观察窗口。
+  if (process.argv.includes('--quit')) {
+    const update = async patch => assert.equal(await status(config, 'PATCH',
+      { ...page, 'content-type': 'application/json' }, JSON.stringify(patch)), 200);
+    const toggle = async () => {
+      await update({ petEnabled: false });
+      await update({ petEnabled: true });
+    };
+    assert.equal(launches, 1);
+    const old = child;
+    actions.push('restart', 'menu');
+    await toggle();
+    old.emit('exit', 0); // 已关闭的旧实例迟到的退出事件不能安排重启
+    assert.deepEqual(await once(child, 'exit'), [43, null]);
+    assert.equal(launches, 3);
+    assert.deepEqual(await once(child, 'exit'), [42, null]);
+    await update({ petSize: 77 });
+    assert.equal(await status(state, 'GET', page), 200);
+    console.log('PASS managed restart -> menu quit, observing 60s');
+    await delay(60000);
+    assert.equal(launches, 3);
+    assert.equal(await status(state, 'GET', page), 200);
+    assert.equal((await (await fetch(config, { headers: page })).json()).petEnabled, true);
+    console.log('PASS no relaunch for 60s, web state and preference preserved');
+    actions.push('tray');
+    await toggle();
+    assert.equal(launches, 4);
+    assert.deepEqual(await once(child, 'exit'), [42, null]);
+    await delay(4000);
+    assert.equal(launches, 4);
+    await toggle();
+    assert.equal(launches, 5);
+    child.emit('exit', 1);
+    await delay(4000);
+    assert.equal(launches, 6);
+    console.log('PASS tray quit, re-enable and crash recovery');
+  }
+  await unregister();
   await companion.dispose();
   assert.equal(await status(state, 'GET', headers), 404);
   console.log('PASS admission, config, lifecycle');

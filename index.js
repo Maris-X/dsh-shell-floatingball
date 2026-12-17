@@ -1251,14 +1251,18 @@ function mount(ctx, config = {}) {
  * 刻意**不**用 ctx.effect 管理：DSH 重载 profile 时 effect 会被执行，
  * 那样一重载就把球杀了。这里挂 process 退出事件，才是"随 DSH 进程"而非"随条目"。
  */
+// 与 desktop-pet/pet.py 配对。普通退出（包括互斥量冲突）仍走原有保活策略。
+const EXIT_USER_QUIT = 42;
+const EXIT_USER_RESTART = 43;
+
 // ── 桌面球二进制按需下载（2026-12-07）─────────────────────────────────
 // npm / GitHub 装法只带插件本体（几十 KB），75 MB 的 PyInstaller 产物不在包里。
 // 第一次启动发现 exe 缺失就从 Releases 拉一份、解压到 desktop-pet/dist/，
 // 这样用户只需要「装插件」这一条命令。
-// 首个支持专用认证的桌面资源包；旧包即使存在也不能用于新链路。
-const PET_BUNDLE_VERSION = "1.1.0";
+// 协议 2 增加主动退出及重启信号，旧桌面球无法通知宿主。
+const PET_BUNDLE_VERSION = "1.1.1";
 // 与资源包一起更新。校验失败时不得解压覆盖原安装或启动下载的程序。
-const PET_BUNDLE_SHA256 = "6ee398c07f7deff5a0f401e94565ebadd36574653395b08703fe5c5ff1b0916e";
+const PET_BUNDLE_SHA256 = "c1584a1fa86d0ea2691b61631c9b7e5a9dedcf646f4191324b7dedeeabcae672";
 const PET_BUNDLE_URL = "https://github.com/Maris-X/dsh-shell-floatingball/releases/download/"
 	+ `v${PET_BUNDLE_VERSION}/dsh-shell-floatingball-v${PET_BUNDLE_VERSION}-win64.zip`;
 
@@ -1350,7 +1354,7 @@ function startPetSupervisor(webServer, config, logger) {
 	PET_STATE.logger = logger;
 
 	const spawnPet = () => {
-		if (!PET_STATE.enabled || PET_STATE.child) return;
+		if (!PET_STATE.enabled || PET_STATE.stopping || PET_STATE.child) return;
 		try {
 			// detached + stdio ignore：球是独立 GUI 进程，不该跟着 DSH 的管道走。
 			//
@@ -1376,12 +1380,17 @@ function startPetSupervisor(webServer, config, logger) {
 			PET_STATE.child = child;
 			logger.info?.(`dsh-shell-floatingball: 桌面球已启动 pid=${child.pid ?? "?"}`);
 			child.once("exit", (code) => {
-				if (PET_STATE.child === child) PET_STATE.child = null;
-				if (PET_STATE.enabled && !PET_STATE.stopping) PET_STATE.schedule();
+				if (PET_STATE.child !== child) return;
+				PET_STATE.child = null;
+				// 保留启用偏好。再次开关或下次 DSH 启动时才重新拉起。
+				if (code === EXIT_USER_QUIT) return;
+				if (code === EXIT_USER_RESTART) spawnPet();
+				else PET_STATE.schedule();
 			});
 			child.once("error", (error) => {
+				if (PET_STATE.child !== child) return;
 				logger.warn?.(`dsh-shell-floatingball: 桌面球启动失败 ${error?.message ?? error}`);
-				if (PET_STATE.child === child) PET_STATE.child = null;
+				PET_STATE.child = null;
 				PET_STATE.schedule();
 			});
 		} catch (error) {
@@ -1401,6 +1410,10 @@ function startPetSupervisor(webServer, config, logger) {
 		}
 	};
 
+	const cancelRestart = () => {
+		if (PET_STATE.timer) clearTimeout(PET_STATE.timer);
+		PET_STATE.timer = null;
+	};
 	PET_STATE.spawn = spawnPet;
 	PET_STATE.kill = killPet;
 	PET_STATE.refresh = (next) => {
@@ -1410,7 +1423,7 @@ function startPetSupervisor(webServer, config, logger) {
 		if (enable) {
 			spawnPet();
 		} else {
-			PET_STATE.stopping = false;
+			cancelRestart();
 			killPet();
 		}
 	};
@@ -1427,10 +1440,7 @@ function startPetSupervisor(webServer, config, logger) {
 	// DSH 退出时收摊。用 once + 多个信号，保证强退/正常退都覆盖到。
 	const shutdown = () => {
 		PET_STATE.stopping = true;
-		if (PET_STATE.timer) {
-			clearTimeout(PET_STATE.timer);
-			PET_STATE.timer = null;
-		}
+		cancelRestart();
 		killPet();
 	};
 	process.once("exit", shutdown);
@@ -1453,7 +1463,7 @@ function resolvePetExe() {
 		try {
 			if (!statSync(candidate).isFile()) continue;
 			const protocol = join(dirname(candidate), "_internal", "pet-protocol.txt");
-			if (readFileSync(protocol, "utf8").trim() === "1") return candidate;
+			if (readFileSync(protocol, "utf8").trim() === "2") return candidate;
 		} catch {
 			// 继续找下一个
 		}
