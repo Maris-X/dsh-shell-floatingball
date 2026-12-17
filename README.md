@@ -20,6 +20,7 @@
 
 > **安装前请先核对 DeepSeek Harness（DSH）版本。**
 >
+> - **v1.1.2 开发版** 要求 DSH `^0.3.0-rc.2`，隔离测试使用 `0.3.0-rc.3`。需配套 v1.1.2 桌面包，尚未发布时请使用本地配套包或从源码构建。
 > - **v1.1.1** 要求 DSH `^0.3.0-rc.2`，在 `0.3.0-rc.3` 上做了隔离测试。请搭配 v1.1.1 桌面包，旧版无法识别主动退出。
 > - **v1.1.0** 要求 DSH `^0.3.0-rc.2`，实测宿主为 `0.3.0-rc.2`。
 > - **v1.0.3 及更早版本**：适用于 DSH `>=0.2.0-rc.2 <0.3.0-rc.1`。在 DSH `0.3.0-rc.2` 上，旧球可能一直呈灰色、显示「未连接」。
@@ -82,7 +83,7 @@
 
 ## 快速开始
 
-**版本要求**　插件 v1.1.1 要求 DSH `^0.3.0-rc.2`。如果安装源仍提供旧版，请先核对本文顶部的兼容范围。
+**版本要求**　插件 v1.1.2 要求 DSH `^0.3.0-rc.2`。如果安装源仍提供旧版，请先核对本文顶部的兼容范围。
 
 桌面球（75 MB 的二进制）会在插件第一次启动时自己下载，你不用手动放文件。
 下面三条路挑一条，效果完全一样。
@@ -92,7 +93,7 @@
 把下面这段话整段复制给你正在用的 AI 助手（DSH 里的、Claude、ChatGPT 都行），它会照着做完：
 
 > 帮我在 DeepSeek Harness（DSH）里安装插件 `dsh-shell-floatingball`：
-> 先检查 DSH 和待安装插件的版本。v1.1.0 和 v1.1.1 要求 DSH `^0.3.0-rc.2`，v1.0.3 及更早版本要求 `>=0.2.0-rc.2 <0.3.0-rc.1`。不兼容时请停止并提示我。
+> 先检查 DSH 和待安装插件的版本。v1.1.0 至 v1.1.2 要求 DSH `^0.3.0-rc.2`，v1.0.3 及更早版本要求 `>=0.2.0-rc.2 <0.3.0-rc.1`。不兼容时请停止并提示我。
 > 打开 DSH → 插件 → 添加插件，粘贴包名 `dsh-shell-floatingball` 安装；
 > 装完重启一次 DSH，然后确认三件事——设置页里出现「珍珠贝悬浮球」分组、
 > 桌面上出现珍珠贝悬浮球、左键打开状态面板不再显示「未连接」。
@@ -142,7 +143,7 @@ dsh plugin --profile <你的 profile> add github:Maris-X/dsh-shell-floatingball
 
 公司网络拦 GitHub、下载超时之类的情况，手动放一次就行（放好之后插件不会再下载）：
 
-1. 打开 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases)，插件 v1.1.1 请下载 `dsh-shell-floatingball-v1.1.1-win64.zip`。若附件尚未发布，请勿用旧包替代。
+1. 打开 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases)，插件 v1.1.2 请下载 `dsh-shell-floatingball-v1.1.2-win64.zip`。若附件尚未发布，请勿用旧包替代。
 2. 解压出来的 `DSH珍珠贝悬浮球\` 整个文件夹放到
    `<DSH 安装目录>\profiles\<profile>\vendor\dsh-shell-floatingball\desktop-pet\dist\`（没有 `dist` 就建一个）
 3. 重启 DSH
@@ -192,9 +193,11 @@ dsh plugin --profile <你的 profile> add github:Maris-X/dsh-shell-floatingball
 
 ![三种状态](docs/images/states.png)
 
-DSH 设置页里的分组（桌面球和网页端共用同一套配置）：
+桌面球右键“设置”和 DSH 侧栏“珍珠贝悬浮球”都提供“外观”、“声音”、“状态预览”、“高级”四页。默认跟随系统，也可选择固定浅色或深色。主题只影响这两个设置界面，保存后两端同步。点击“恢复默认”可先预览，点击“取消”放弃改动。
 
-<img src="docs/images/settings.png" alt="设置页" width="420">
+本地音频的选择与试听保留在桌面端。进程提示音在 DSH 端试听。两端都能调整开关、音量、球径与显示效果，并可模拟状态和进度。
+
+<img src="docs/images/settings-light-v1.1.2.png" alt="DSH 浅色设置页" width="390"> <img src="docs/images/settings-dark-v1.1.2.png" alt="桌面深色设置页" width="390">
 
 ## 配置
 
@@ -210,10 +213,11 @@ DSH 设置页里的分组（桌面球和网页端共用同一套配置）：
     debugLog: true             # 保留最近 100 条事件，排查用
 ```
 
-桌面球相关（全部 24 个键见 [INSTALL.md](INSTALL.md) 的「配置项全表」）：
+桌面球相关（全部 25 个键见 [INSTALL.md](INSTALL.md) 的「配置项全表」）：
 
 | 键 | 默认 | 说明 |
 | :--- | :--- | :--- |
+| `settingsTheme` | `system` | 设置界面主题，可选 `system`、`light` 和 `dark` |
 | `petEnabled` | `true` | 显示桌面球 |
 | `petSize` | `70` | 直径，28~256，1px 一步 |
 | `petShowLamp` | `true` | 状态光晕 |

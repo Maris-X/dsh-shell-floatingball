@@ -620,6 +620,7 @@ const v = (schema) => schema.volatile();
 
 export const Config = z
 	.object({
+		settingsTheme: v(z.union(["system", "light", "dark"]).default("system")).description("珍珠贝设置界面主题"),
 		enabled: v(z.boolean().default(true)).description("总开关：关掉后悬浮球停摆（/state 仍可访问）"),
 		soundEnabled: v(z.boolean().default(true)).description("提示音总开关"),
 		soundVolume: v(z.number().min(0).max(1).step(0.05).default(0.6)).description("提示音音量 0~1"),
@@ -652,6 +653,7 @@ export const Config = z
 	.description("由 DeepSeek Harness 状态驱动的珍珠贝悬浮球");
 
 const defaults = Object.freeze({
+	settingsTheme: "system",
 	enabled: true,
 	soundEnabled: true,
 	soundVolume: 0.6,
@@ -687,7 +689,7 @@ const unwrapConfig = (value) => {
 	return value;
 };
 
-/** 只吐白名单键，并补齐默认值（客户端拿到的永远是完整 12 键）。 */
+/** 只吐白名单键，并补齐默认值（客户端拿到的永远是完整配置）。 */
 function publicConfig(config = {}) {
 	const source = unwrapConfig(config) ?? {};
 	const result = {};
@@ -991,13 +993,32 @@ async function readPatch(req) {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("patch must be an object");
 	const allowed = new Set(CONFIG_KEYS);
 	if (Object.keys(value).some((key) => !allowed.has(key))) throw new Error("patch contains an unknown setting");
+	if ("settingsTheme" in value && !["system", "light", "dark"].includes(value.settingsTheme)) {
+		throw new Error("invalid settings theme");
+	}
 	return value;
+}
+
+// 网页预览复用桌面原画，按需读取固定文件。沿用 /config 的网页认证和来源检查。
+function previewFrames() {
+	const dir = join(dirname(fileURLToPath(import.meta.url)), "desktop-pet", "anim", "hd", "105");
+	const result = {};
+	for (const color of ["closed", "white", "blue", "green", "red", "orange"]) {
+		const name = color === "closed" ? "white_normal/00.png" : color + "_normal/24.png";
+		result[color] = "data:image/png;base64," + readFileSync(join(dir, name)).toString("base64");
+	}
+	return result;
 }
 
 function createConfigHandler(settings) {
 	return async (req, res) => {
 		if (!guardLocal(req, res)) return;
 		if (req.method === "GET") {
+			if (new URL(req.url, "http://localhost").searchParams.has("preview")) {
+				try { jsonResponse(res, 200, previewFrames()); }
+				catch { jsonResponse(res, 503, { error: "preview unavailable" }); }
+				return;
+			}
 			jsonResponse(res, 200, settings.get());
 			return;
 		}
@@ -1259,10 +1280,10 @@ const EXIT_USER_RESTART = 43;
 // npm / GitHub 装法只带插件本体（几十 KB），75 MB 的 PyInstaller 产物不在包里。
 // 第一次启动发现 exe 缺失就从 Releases 拉一份、解压到 desktop-pet/dist/，
 // 这样用户只需要「装插件」这一条命令。
-// 协议 2 增加主动退出及重启信号，旧桌面球无法通知宿主。
-const PET_BUNDLE_VERSION = "1.1.1";
+// 协议 3 增加统一设置页与主题同步。
+const PET_BUNDLE_VERSION = "1.1.2";
 // 与资源包一起更新。校验失败时不得解压覆盖原安装或启动下载的程序。
-const PET_BUNDLE_SHA256 = "c1584a1fa86d0ea2691b61631c9b7e5a9dedcf646f4191324b7dedeeabcae672";
+const PET_BUNDLE_SHA256 = "0f11fee629261dd2e2c44d603b1744f96387bc321feffa3956b048f5c9be4878";
 const PET_BUNDLE_URL = "https://github.com/Maris-X/dsh-shell-floatingball/releases/download/"
 	+ `v${PET_BUNDLE_VERSION}/dsh-shell-floatingball-v${PET_BUNDLE_VERSION}-win64.zip`;
 
@@ -1463,7 +1484,7 @@ function resolvePetExe() {
 		try {
 			if (!statSync(candidate).isFile()) continue;
 			const protocol = join(dirname(candidate), "_internal", "pet-protocol.txt");
-			if (readFileSync(protocol, "utf8").trim() === "2") return candidate;
+			if (readFileSync(protocol, "utf8").trim() === "3") return candidate;
 		} catch {
 			// 继续找下一个
 		}

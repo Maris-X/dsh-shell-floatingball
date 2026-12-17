@@ -6,7 +6,7 @@
 
 1. 插件 schema（client.js 的 CONFIG_DEFAULTS）里的**桌面球相关键**，
    每一个都能从桌宠设置页回写（core.PetConfig.remote_patch）；
-   web 独有的浏览器提示音键则明确列出来，不要求桌宠认识。
+   两端共用主题、插件开关、进程提示音及桌面球选项。
 2. 设置页保存后，cfg 里的值跟界面上的值一致（含 1px 球径、每音效音量/文件）。
 3. 版本号能读到（与 package.json 同一个数）。
 
@@ -28,12 +28,6 @@ import settings_ui  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLIENT_JS = os.path.join(HERE, "..", "client.js")
-
-# 只属于浏览器那一半的键：桌宠不需要认识它们
-#   enabled        = 插件总开关（整块插件停用），桌宠只有自己的 petEnabled
-#   soundEnabled / soundOn*  = 浏览器那侧的进程提示音
-WEB_ONLY = {"enabled", "soundEnabled", "soundOnSuccess", "soundOnError",
-            "soundOnWaiting"}
 
 fails: list[str] = []
 
@@ -60,13 +54,10 @@ def main() -> int:
     keys = client_keys()
     check("读到 client.js 的配置键", len(keys) >= 20, "%d 个" % len(keys))
     patch = set(core.PetConfig().remote_patch())
-    missing = keys - WEB_ONLY - patch
+    missing = keys - patch
     check("桌面球相关键都能从设置页回写", not missing, str(sorted(missing)))
     extra = patch - keys
     check("回写的键插件都认识", not extra, str(sorted(extra)))
-    check("web 独有键仍存在（浏览器提示音）", WEB_ONLY <= keys,
-          str(sorted(WEB_ONLY - keys)))
-
     print("── 2) 版本号 ──")
     ver = core.app_version()
     pkg = os.path.join(HERE, "..", "package.json")
@@ -91,6 +82,24 @@ def main() -> int:
         check("三个音效行都在", set(dlg._snd_vol) == {"success", "error", "waiting"},
               str(sorted(dlg._snd_vol)))
 
+        check("两端所有可编辑项一致", set(dlg._draft()) == keys)
+        dlg.modes["dark"].click()
+        check("深色即时预览，不污染保存值", dlg.colors is settings_ui.DARK and cfg.settings_theme == "system")
+        dlg.modes["light"].click()
+        check("浅色即时预览", dlg.colors is settings_ui.LIGHT)
+        dlg.modes["system"].click()
+        cfg.apply_remote({"settingsTheme": "dark", "petSoundOnError": False, "soundVolume": 0,
+                          "soundOnWaiting": False, "enabled": False})
+        dlg.sp_size.setValue(73)
+        dlg.sync_config()
+        check("远端切深色，保留本机草稿", dlg.colors is settings_ui.DARK and dlg.sp_size.value() == 73)
+        check("关闭值保持布尔值", cfg.sound_on_error is False and not dlg._snd_check["error"].isChecked())
+        check("零音量往返", not dlg.sl_vol.value() and dlg._draft()["soundVolume"] == 0)
+        check("网页与桌面开关独立", not dlg.cb_global.isChecked() and dlg.cb_enabled.isChecked()
+              and not dlg._checks["soundOnWaiting"].isChecked())
+        dlg._load(core.PetConfig().remote_patch())
+        check("恢复默认不提前保存", dlg._draft()["settingsTheme"] == "system" and cfg.settings_theme == "dark")
+        dlg.modes["light"].click()
         dlg.sp_size.setValue(65)                     # 奇数，验证不再被规整
         dlg.sl_vol.setValue(55)
         dlg._snd_vol["error"].setValue(40)
@@ -100,6 +109,7 @@ def main() -> int:
         dlg.cb_debuglog.setChecked(False)
         dlg._save()
 
+        check("主题保存后重新加载", core.PetConfig.load(settings_ui.config_path()).settings_theme == "light")
         check("球径 65 原样存下（1px）", cfg.ball_size == 65, str(cfg.ball_size))
         check("总音量 0.55", abs(cfg.sound_volume - 0.55) < 1e-6, "%.2f" % cfg.sound_volume)
         check("出错音效音量 0.40", abs(cfg.sound_error_volume - 0.40) < 1e-6,

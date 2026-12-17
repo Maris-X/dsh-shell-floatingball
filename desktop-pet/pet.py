@@ -439,7 +439,10 @@ class WhaleBall(QWidget):
             return
         self._last_remote = dict(remote)
         try:
+            was_enabled = self.cfg.enabled
             if self.cfg.apply_remote(remote):
+                if self._settings_dlg is not None:
+                    self._settings_dlg.sync_config()
                 self._sync_sound_config()
                 self._apply_size()
                 self._snap_back_into_screen()
@@ -447,7 +450,7 @@ class WhaleBall(QWidget):
                 # 远端说关掉桌面球 -> 只隐藏，不退出（托盘还能唤起）
                 if not self.cfg.enabled:
                     self.hide()
-                elif not self.isVisible():
+                elif not was_enabled and not self.isVisible():
                     self.show()
         except Exception as e:
             _log_exc("remote config failed", e)
@@ -489,7 +492,7 @@ class WhaleBall(QWidget):
         """
         sp = self._sound
         sp.enabled = bool(self.cfg.sound_enabled)
-        sp.volume = float(self.cfg.sound_volume or 0.6)
+        sp.volume = float(self.cfg.sound_volume)
         for kind, file_key, vol_key in (
             ("success", "sound_success_file", "sound_success_volume"),
             ("error", "sound_error_file", "sound_error_volume"),

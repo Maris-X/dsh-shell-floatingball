@@ -7,7 +7,7 @@
 
 ## 一、安装插件本体
 
-插件 **v1.1.1** 要求 DSH `^0.3.0-rc.2`，本次隔离测试使用 `0.3.0-rc.3`。旧版插件的适用范围见 [README](README.md)。
+插件 **v1.1.2** 要求 DSH `^0.3.0-rc.2`，本次隔离测试使用 `0.3.0-rc.3`。旧版插件的适用范围见 [README](README.md)。
 
 ### 0. 最省事的方式（推荐）
 
@@ -76,7 +76,7 @@ v1.1.0 对 `/state` 和 `/config` 启用认证。未登录、无专用凭据的�
 
 ### 方式 A：用打包好的（推荐给只是试试的人）
 
-1. 插件 v1.1.1 请从 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases) 下载 `dsh-shell-floatingball-v1.1.1-win64.zip`，没有对应附件时不要用旧包代替。
+1. 插件 v1.1.2 请从 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases) 下载 `dsh-shell-floatingball-v1.1.2-win64.zip`，没有对应附件时不要用旧包代替。
 2. 解压到 `...\vendor\dsh-shell-floatingball\desktop-pet\dist\DSH珍珠贝悬浮球\`
 3. 重启 DSH，让宿主启动桌面球并传入专用凭据。
 
@@ -124,8 +124,9 @@ python pet.py
 
 | 键 | 类型 | 默认 | 说明 |
 |---|---|---|---|
+| `settingsTheme` | string | `system` | 两端设置界面共用，支持 `system`、`light` 和 `dark` |
 | `enabled` | bool | `true` | 总开关，关掉后球停摆（`/state` 仍可访问） |
-| `soundEnabled` | bool | `true` | 提示音总开关 |
+| `soundEnabled` | bool | `true` | DSH 进程提示音开关 |
 | `soundVolume` | 0~1 | `0.6` | 提示音总音量 |
 | `soundOnSuccess` | bool | `true` | 完成时响 |
 | `soundOnError` | bool | `true` | 出错时响 |
@@ -149,7 +150,7 @@ python pet.py
 | `petSoundErrorFile` | string | `""` | 自定义出错音 |
 | `petSoundWaitingFile` | string | `""` | 自定义等待音 |
 
-自定义音效直接从设置页「选择…」挑文件即可：桌面球会用 ffmpeg（如果在 PATH 里）
+自定义音效直接从桌面球右键设置页「选择…」挑文件即可：桌面球会用 ffmpeg（如果在 PATH 里）
 转成 WAV 并归一化到 -19.5 LUFS，然后拷进 `sounds/custom/`。
 
 ---

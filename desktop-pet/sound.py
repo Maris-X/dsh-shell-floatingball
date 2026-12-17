@@ -188,7 +188,9 @@ class SoundPlayer:
                 if now - self._last_play < 0.25:
                     return
                 self._last_play = now
-        gain = 1.0 if force else max(0.0, min(1.0, self.volume * self.kind_volume.get(kind, 1.0)))
+        gain = max(0.0, min(1.0, self.volume * self.kind_volume.get(kind, 1.0)))
+        if gain == 0:
+            return
         path = self._scaled(src, gain)
         try:
             winsound.PlaySound(

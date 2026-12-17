@@ -23,11 +23,11 @@ from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QLabel,
-    QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
+from soft_ui import SoftButton, reduced_motion
 import art
 import shell
 from core import LAMP_RULES, STATE_LABEL, ShellState
@@ -62,9 +62,11 @@ class ShellPreview(QWidget):
         self._progress: tuple[int, int] | None = None
         self._show_progress = True
         self._show_glow = True
+        self._reduce_motion = reduced_motion()
 
         # 与桌面球共用同一套动画状态机（core.ShellState）
-        self._shell = ShellState("DISCONNECTED")
+        self._shell = ShellState("IDLE")
+        self._shell.rewind_idle()
 
         # 预览也用同一套素材动画，保证「所见即所得」
         try:
@@ -118,10 +120,12 @@ class ShellPreview(QWidget):
     # ── 动画推进（状态机与桌面球同源：core.ShellState）──
     def _tick(self) -> None:
         self._shell.advance(self._state)
+        if self._reduce_motion:
+            self._shell.open_ratio = 0. if self._state in ("IDLE", "DISCONNECTED") else 1.
         self.update()
 
     def _lamp_alpha(self) -> float:
-        return self._shell.alpha(self._state)
+        return 1. if self._reduce_motion else self._shell.alpha(self._state)
 
     # ── 绘制（与 pet.py 的 paintEvent 同顺序）──
     def paintEvent(self, _ev) -> None:
@@ -154,7 +158,7 @@ class ShellPreview(QWidget):
             pearl_alpha = alpha if self._show_glow else 1.0
             anim.set_glow(pearl_color, pearl_alpha)
             anim.set_open(self._shell.open_ratio)
-            anim.set_steady(ShellState.is_steady(self._state))
+            anim.set_steady(self._reduce_motion or ShellState.is_steady(self._state))
             if self._show_glow:
                 glow_a = anim.glow_alpha(alpha, phys)
 
@@ -176,7 +180,7 @@ class ShellPreview(QWidget):
             art.draw_arc_ring(
                 p, ratio, accent, cx, cy,
                 ball_r + ring_gap + ring_w / 2.0, ring_w,
-                shimmer_phase=self._shell.shimmer_phase,
+                shimmer_phase=0. if self._reduce_motion else self._shell.shimmer_phase,
             )
 
 
@@ -187,7 +191,7 @@ class PreviewPanel(QWidget):
         super().__init__(parent)
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(8)
+        root.setSpacing(24)
 
         self.view = ShellPreview(ball_size)
         holder = QHBoxLayout()
@@ -200,6 +204,7 @@ class PreviewPanel(QWidget):
         row1 = QHBoxLayout()
         row1.addWidget(QLabel("模拟状态"))
         self.cb_state = QComboBox()
+        self.cb_state.setAccessibleName("模拟状态")
         for s in ShellPreview.STATES:
             self.cb_state.addItem(STATE_LABEL.get(s, s), s)
         self.cb_state.currentIndexChanged.connect(self._on_state_changed)
@@ -210,6 +215,7 @@ class PreviewPanel(QWidget):
         row2 = QHBoxLayout()
         row2.addWidget(QLabel("模拟进度"))
         self.cb_progress = QComboBox()
+        self.cb_progress.setAccessibleName("模拟进度")
         for label, val in (("无进度", None), ("1/5", (1, 5)), ("2/5", (2, 5)),
                            ("3/5", (3, 5)), ("4/5", (4, 5)), ("5/5", (5, 5))):
             self.cb_progress.addItem(label, val)
@@ -219,12 +225,12 @@ class PreviewPanel(QWidget):
 
         # 快捷按钮
         row3 = QHBoxLayout()
-        b_walk = QPushButton("模拟一轮任务")
+        b_walk = SoftButton("模拟一轮任务")
         b_walk.setToolTip("自动走一遍：思考 → 执行(进度递增) → 等待 → 完成 → 空闲")
         b_walk.clicked.connect(self._simulate_task)
         row3.addWidget(b_walk)
 
-        b_rewind = QPushButton("快进到空闲合上")
+        b_rewind = SoftButton("快进到空闲合上")
         b_rewind.setToolTip("把最后活跃时间往前拨 11 分钟，立刻看到 10 分钟自动合上的效果")
         b_rewind.clicked.connect(self._rewind)
         row3.addWidget(b_rewind)
@@ -232,6 +238,8 @@ class PreviewPanel(QWidget):
 
         self._walk_timer = QTimer(self)
         self._walk_timer.setSingleShot(True)
+        self.cb_state.activated.connect(self._walk_timer.stop)
+        self.cb_progress.activated.connect(self._walk_timer.stop)
         self._walk_timer.timeout.connect(self._walk_next_step)
         self._walk: list[tuple[int, str, tuple[int, int] | None, str]] = []
         self._walk_idx = 0
@@ -240,7 +248,10 @@ class PreviewPanel(QWidget):
     def _on_state_changed(self, _idx: int) -> None:
         s = self.cb_state.currentData()
         if s:
+            self.cb_progress.setEnabled(s != "DISCONNECTED")
             self.view.set_state(str(s))
+            if s == "IDLE":
+                self.view.rewind_idle()
             if s == "DISCONNECTED":
                 # 断连态不存在「进度」，切过去时清掉，别留着上一状态的进度环
                 self.cb_progress.blockSignals(True)
@@ -252,7 +263,11 @@ class PreviewPanel(QWidget):
         self.view.set_progress(self.cb_progress.currentData())
 
     def _rewind(self) -> None:
+        self._walk_timer.stop()
+        self.cb_state.setCurrentIndex(0)
+        self.cb_progress.setCurrentIndex(0)
         self.view.rewind_idle()
+        self.view.set_progress(None)
 
     def _simulate_task(self) -> None:
         """走一遍完整任务流程，每步停留一会儿，能看清动画过渡。"""
@@ -266,6 +281,7 @@ class PreviewPanel(QWidget):
             (700, "SUCCESS", (5, 5), "完成"),
             (1200, "IDLE", None, "回到空闲"),
         ]
+        self.cb_progress.setEnabled(True)
         self._walk_idx = 0
         self._walk_next_step()
 
@@ -274,6 +290,8 @@ class PreviewPanel(QWidget):
             return
         delay, state, prog, _label = self._walk[self._walk_idx]
         self.view.set_state(state)
+        if state == "IDLE":
+            self.view.rewind_idle()
         self.view.set_progress(prog)
         # 同步下拉框，避免显示和实际不一致
         i = self.cb_state.findData(state)
@@ -281,5 +299,8 @@ class PreviewPanel(QWidget):
             self.cb_state.blockSignals(True)
             self.cb_state.setCurrentIndex(i)
             self.cb_state.blockSignals(False)
+        self.cb_progress.blockSignals(True)
+        self.cb_progress.setCurrentIndex(prog[0] if prog else 0)
+        self.cb_progress.blockSignals(False)
         self._walk_idx += 1
         self._walk_timer.start(delay)

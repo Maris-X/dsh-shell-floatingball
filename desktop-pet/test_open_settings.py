@@ -10,6 +10,9 @@ from __future__ import annotations
 import os
 import sys
 import traceback
+import tempfile
+from pathlib import Path
+import settings_ui
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -27,6 +30,9 @@ class FakeClient:
     progress = None
     latest: dict = {}
 
+    def push_config(self, patch, timeout):
+        return True
+
     def bubble_title(self):
         return ""
 
@@ -35,7 +41,9 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
 
-    cfg = PetConfig.load(__import__("core").config_path())
+    tmp = tempfile.TemporaryDirectory()
+    settings_ui.config_path = petmod.config_path = lambda: Path(tmp.name) / "pet-config.json"
+    cfg = PetConfig()
     try:
         ball = petmod.WhaleBall(cfg, FakeClient())
     except Exception:
@@ -57,6 +65,7 @@ def main() -> int:
 
     def snapshot_then_quit():
         captured["dlg"] = ball._settings_dlg
+        captured["visible"] = bool(ball._settings_dlg and ball._settings_dlg.isVisible())
         app.quit()
 
     QTimer.singleShot(400, snapshot_then_quit)
@@ -67,7 +76,8 @@ def main() -> int:
     if dlg is None:
         print("[FAIL] 设置窗口没有创建")
         return 1
-    print("[OK] 设置窗口已创建, visible =", dlg.isVisible())
+    assert captured["visible"]
+    print("[OK] 设置窗口已创建且可见")
 
     # 再点一次：应当复用同一个窗口而不是再开一个
     ball._settings_dlg = dlg
@@ -96,6 +106,8 @@ def main() -> int:
 
     QTimer.singleShot(300, snapshot3)
     app.exec()
+    assert cfg.ball_size == 64 and captured.get("after_save") is None
+    tmp.cleanup()
     print("[OK] 保存后球径 =", cfg.ball_size, "| 窗口引用已清空:", captured.get("after_save") is None)
     return 0
 

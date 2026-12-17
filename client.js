@@ -46,6 +46,7 @@ window.__ModuleLoader__.load({
     // These defaults MUST mirror the host half (index.js) so the UI does not
     // flash a wrong value before the first GET /config comes back.
     var CONFIG_DEFAULTS = {
+      settingsTheme: "system",
       enabled: true,
       soundEnabled: true,
       soundVolume: 0.6,
@@ -80,35 +81,28 @@ window.__ModuleLoader__.load({
       zh: {
         nav: "珍珠贝悬浮球",
         title: "珍珠贝悬浮球",
-        intro: "桌面常驻的珍珠贝：进程提示音 + 桌面悬浮球。配置保存在插件配置里。",
         loading: "正在读取配置…",
         unavailable: "配置服务暂不可用。",
         saved: "已保存",
         conflict: "保存失败：配置可能已被别处改动，请重试。",
         save: "保存",
-        reset: "复位到默认值",
-        groupBasic: "基础",
+        reset: "恢复默认",
         groupSound: "进程提示音",
-        groupPet: "桌面悬浮球",
         groupAdvanced: "高级",
-        groupDebug: "调试",
         enabled: "启用悬浮球",
         petEnabled: "启用桌面悬浮球",
-        petIntro: "桌面悬浮球是独立小程序（DSH珍珠贝悬浮球.exe），浮在所有窗口之上、可在整个桌面拖动。此处修改会实时同步给它。",
         petSize: "悬浮球大小",
-        petShowLamp: "显示状态指示灯",
+        petShowLamp: "显示状态光晕",
         petShowProgress: "显示进度环",
         petShowBubble: "显示气泡提示",
         petSoundEnabled: "播放状态提示音",
-        // 桌面球三个音效的独立音量 / 文件（文件只能在桌宠设置页里选）
-        petSoundVolumeHint: "音量（在总音量基础上再乘）",
-        petSoundFileHint: "音频文件在桌宠设置页里选择；这里只控制音量",
+        petSoundFileHint: "要更换或试听本地音频，请右键桌面悬浮球，打开“设置”中的“声音”。",
         petSoundBuiltin: "内置",
-        soundEnabled: "启用提示音",
-        soundVolume: "音量",
-        soundOnSuccess: "任务成功时提示",
-        soundOnError: "任务失败时提示",
-        soundOnWaiting: "等待输入时提示",
+        soundEnabled: "启用进程提示音",
+        soundVolume: "总音量",
+        soundOnSuccess: "任务完成",
+        soundOnError: "任务失败",
+        soundOnWaiting: "等待确认",
         includeSubagents: "进度计入子代理",
         debugLog: "记录调试日志",
         preview: "试听",
@@ -116,53 +110,75 @@ window.__ModuleLoader__.load({
         previewError: "失败",
         previewWaiting: "等待",
         dbgState: "当前状态",
-        dbgSeq: "声音序号 soundSeq",
+        dbgSeq: "声音序号",
         dbgProgress: "进度",
         dbgSnapshot: "快照",
         dbgEvents: "最近事件",
         dbgLog: "宿主日志",
-        none: "（无）",
         soundFlag: "响铃",
         noEvents: "暂无事件",
         idle: "空闲",
         thinking: "思考中",
         working: "执行中",
-        waiting: "等待中",
-        success: "成功",
-        error: "失败",
-        disconnected: "未连接"
+        waiting: "等你确认",
+        success: "完成",
+        error: "出错了",
+        disconnected: "未连接",
+        appearance: "外观",
+        sounds: "声音",
+        previewTab: "状态预览",
+        theme: "界面主题",
+        system: "跟随系统",
+        light: "浅色",
+        dark: "深色",
+        display: "悬浮球显示",
+        desktopSounds: "桌面提示音",
+        masterHint: "总音量同时影响桌面提示音和进程提示音。",
+        eventVolume: "音量",
+        defaultSound: "默认",
+        session: "会话与日志",
+        diagnosis: "连接与诊断",
+        port: "DSH 端口",
+        online: "已连接",
+        cancel: "取消",
+        saving: "保存中…",
+        retry: "重试",
+        retryPreview: "重新加载预览",
+        loadingPreview: "正在加载预览…",
+        simulate: "模拟状态",
+        simulateProgress: "模拟进度",
+        noProgress: "无进度",
+        walk: "模拟一轮任务",
+        rewind: "快进到空闲合上",
+        noLog: "暂无日志",
+        silent: "无法播放，请检查音频设置。",
+        quiet: "静息"
       },
       en: {
-        nav: "Whale ball",
-        title: "Whale ball",
-        intro: "A resident whale companion for the desktop: process sounds and a floating desktop pet. Settings live in the plugin config.",
+        nav: "Pearl Shell",
+        title: "Pearl Shell",
         loading: "Loading configuration…",
         unavailable: "Configuration service unavailable.",
         saved: "Saved",
         conflict: "Save failed: the config changed elsewhere. Please retry.",
         save: "Save",
-        reset: "Reset to defaults",
-        groupBasic: "Basics",
+        reset: "Reset",
         groupSound: "Process sounds",
-        groupPet: "Desktop pet",
         groupAdvanced: "Advanced",
-        groupDebug: "Debug",
-        enabled: "Enable the whale ball",
+        enabled: "Enable Pearl Shell",
         petEnabled: "Enable the desktop pet",
-        petIntro: "The desktop pet is a separate program (DSH珍珠贝悬浮球.exe) that floats above every window and can be dragged anywhere on the desktop. Changes here sync to it live.",
         petSize: "Ball size",
-        petShowLamp: "Show the status lamp",
+        petShowLamp: "Show status glow",
         petShowProgress: "Show the progress ring",
         petShowBubble: "Show bubble messages",
         petSoundEnabled: "Play status sounds",
-        petSoundVolumeHint: "Volume (multiplied by the master volume)",
-        petSoundFileHint: "Pick the audio file in the desktop pet's settings; this only sets volume",
+        petSoundFileHint: "To choose or test a local file, right-click the desktop ball and open Settings → Sound.",
         petSoundBuiltin: "Built-in",
-        soundEnabled: "Enable sounds",
-        soundVolume: "Volume",
-        soundOnSuccess: "Chime on success",
-        soundOnError: "Chime on failure",
-        soundOnWaiting: "Chime on waiting",
+        soundEnabled: "Enable process sounds",
+        soundVolume: "Master volume",
+        soundOnSuccess: "Task completed",
+        soundOnError: "Task failed",
+        soundOnWaiting: "Waiting for input",
         includeSubagents: "Count subagents in progress",
         debugLog: "Write debug logs",
         preview: "Preview",
@@ -175,7 +191,6 @@ window.__ModuleLoader__.load({
         dbgSnapshot: "Snapshot",
         dbgEvents: "Recent events",
         dbgLog: "Host log",
-        none: "(none)",
         soundFlag: "sound",
         noEvents: "No events yet",
         idle: "Idle",
@@ -184,7 +199,36 @@ window.__ModuleLoader__.load({
         waiting: "Waiting",
         success: "Success",
         error: "Error",
-        disconnected: "Disconnected"
+        disconnected: "Disconnected",
+        appearance: "Appearance",
+        sounds: "Sound",
+        previewTab: "Preview",
+        theme: "Interface theme",
+        system: "System",
+        light: "Light",
+        dark: "Dark",
+        display: "Floating ball",
+        desktopSounds: "Desktop sounds",
+        masterHint: "Master volume affects both desktop and process sounds.",
+        eventVolume: " volume",
+        defaultSound: "Default",
+        session: "Sessions and logs",
+        diagnosis: "Connection and diagnostics",
+        port: "DSH port",
+        online: "Connected",
+        cancel: "Cancel",
+        saving: "Saving…",
+        retry: "Retry",
+        retryPreview: "Reload preview",
+        loadingPreview: "Loading preview…",
+        simulate: "Simulated state",
+        simulateProgress: "Progress",
+        noProgress: "No progress",
+        walk: "Simulate a task",
+        rewind: "Return to idle",
+        noLog: "No logs yet",
+        silent: "Unable to play. Check the audio settings.",
+        quiet: "Quiet"
       }
     };
     var lang = "zh";
@@ -240,35 +284,139 @@ window.__ModuleLoader__.load({
 
     // ── CSS ───────────────────────────────────────────────────────────────
     var CSS = `
-/* settings section */
-.__dwb_root{max-width:720px;display:flex;flex-direction:column;gap:10px}
-.__dwb_h{display:flex;align-items:center;gap:8px;margin:0}
-.__dwb_hTitle{font-size:15px;font-weight:600;margin:0}
-.__dwb_intro{font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary,#4a5568);margin:0}
-.__dwb_group{border:1px solid var(--dsw-alias-border-l2,rgba(20,30,50,.12));border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--dsw-alias-bg-layer-3,transparent)}
-.__dwb_gTitle{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary,#7a8798);margin:0}
-.__dwb_row{display:flex;align-items:center;gap:10px;min-height:24px}
-.__dwb_rowLabel{font-size:13px;flex:1;color:var(--dsw-alias-label-primary,#1f2937)}
-.__dwb_check{flex:none;width:16px;height:16px;accent-color:var(--dsw-alias-brand-primary,#4f9dea)}
-.__dwb_range{flex:none;width:160px;accent-color:var(--dsw-alias-brand-primary,#4f9dea)}
-.__dwb_num{flex:none;width:104px;height:28px;padding:0 8px;font-size:13px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,rgba(20,30,50,.18));background:var(--dsw-alias-bg-layer-1,transparent);color:inherit}
-.__dwb_value{flex:none;width:44px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary,#4a5568)}
-.__dwb_btn{height:30px;padding:0 12px;font-size:13px;border-radius:8px;cursor:pointer;border:1px solid var(--dsw-alias-border-l2,rgba(20,30,50,.18));background:var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-layer-3,transparent));color:inherit}
-.__dwb_btn:hover{border-color:var(--dsw-alias-border-l3,rgba(20,30,50,.3))}
-.__dwb_btn:disabled{opacity:.55;cursor:default}
-.__dwb_btnPrimary{background:var(--dsw-alias-button-primary-fill,#4f9dea);border-color:transparent;color:var(--dsw-alias-brand-primary-invert,#fff)}
-.__dwb_actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.__dwb_note{font-size:12px;color:var(--dsw-alias-label-secondary,#4a5568)}
-.__dwb_err{font-size:12px;color:#d9534f}
-.__dwb_pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto;margin:0;padding:8px;border-radius:8px;background:var(--dsw-alias-markdown-code-block,rgba(127,127,127,.1))}
-.__dwb_ev{display:flex;gap:8px;align-items:baseline;font-size:12px;line-height:18px}
-.__dwb_evTime{flex:none;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#7a8798)}
-.__dwb_evKind{flex:none;min-width:52px;font-weight:600}
-.__dwb_evBody{flex:1;min-width:0;word-break:break-word}
-.__dwb_evSound{flex:none;font-size:10px;padding:0 5px;border-radius:6px;background:var(--dsw-alias-brand-primary,#4f9dea);color:#fff}
-.__dwb_kv{display:flex;gap:8px;font-size:12px;line-height:18px}
-.__dwb_kvKey{flex:none;min-width:104px;color:var(--dsw-alias-label-tertiary,#7a8798)}
-.__dwb_kvVal{flex:1;min-width:0;word-break:break-word;font-variant-numeric:tabular-nums}
+/* Settings styles only. Container queries follow the DSH sidebar, not the outer window. */
+.__dwb_root {
+  --canvas:#f1f5f9; --card:#fff; --ink:#1f2937; --muted:#64748b; --quiet:#e7edf6;
+  --track:#cbd5e1; --well:#efefff; --icon:#6366f1; --link:#4f46e5; --error:#be185d;
+  --lift:0 12px 32px rgba(148,163,184,.25); --primary:#6366f1;
+  color-scheme:light; isolation:isolate; container:pearl / inline-size;
+  width:100%; max-width:1200px; min-width:0; margin:0 auto; background:var(--canvas);
+  color:var(--ink); font:400 16px/1.65 Inter, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  border-radius:24px; overflow-wrap:anywhere; text-align:left;
+}
+.__dwb_root[data-dark=true] {
+  --canvas:#141a29; --card:#212a3e; --ink:#f1f5ff; --muted:#b6c2d8; --quiet:#303c54;
+  --track:#53627e; --well:#373e67; --icon:#b6b8ff; --link:#bfc5ff; --error:#f9a8d4;
+  --lift:0 12px 32px rgba(11,15,37,.42); color-scheme:dark;
+}
+.__dwb_root, .__dwb_root * { box-sizing:border-box; }
+.__dwb_root :is(p,h2,h3,pre,fieldset) { margin:0; padding:0; border:0; color:inherit; }
+.__dwb_root :is(button,input,select) { margin:0; font:inherit; min-width:0; box-sizing:border-box; border:none; }
+.__dwb_root :is(button,select,input[type=checkbox],input[type=range]) { cursor:pointer; }
+.__dwb_root :is(button,input,select):disabled { opacity:.52; cursor:not-allowed; }
+.__dwb_root :focus-visible { outline:3px solid var(--icon); outline-offset:4px; }
+.__dwb_root .shell { display:flex; flex-direction:column; height:clamp(380px,calc(100dvh - 48px),1024px); }
+.__dwb_root .head, .__dwb_root footer, .__dwb_root .line, .__dwb_root .inline {
+  display:flex; align-items:center; gap:16px; min-width:0;
+}
+.__dwb_root .head { padding:24px 32px 16px; gap:12px; flex-wrap:wrap; }
+.__dwb_root .head h2 { font-family:inherit; font-size:28px; line-height:1.3; font-weight:600; }
+.__dwb_root .muted, .__dwb_root .meta { color:var(--muted); font-family:inherit; font-size:14px; line-height:1.65; }
+.__dwb_root .connection { margin-inline-start:auto; display:flex; align-items:center; gap:8px; }
+.__dwb_root .connection:before { content:""; width:10px; height:10px; border-radius:50%; background:#10b981; }
+.__dwb_root .connection.off:before { background:#f59e0b; }
+.__dwb_root .grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:12px; }
+.__dwb_root .nav { margin:4px 24px 0; }
+.__dwb_root .nav button { grid-column:span 3; }
+.__dwb_root .modes button { grid-column:span 4; }
+.__dwb_root button {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 24px;
+  background:var(--quiet); border-radius:16px; color:var(--ink); min-height:48px; height:auto;
+  font-size:16px; line-height:1.5; font-weight:500; white-space:normal; text-align:center;
+  transition:background .3s ease-in-out,transform .3s ease-in-out,box-shadow .3s ease-in-out,color .3s;
+}
+.__dwb_root button.plain { color:var(--muted); background:transparent; padding-inline:8px; }
+.__dwb_root button:enabled:hover { transform:translateY(-4px); color:var(--link); box-shadow:0 10px 24px rgba(99,102,241,.16); }
+.__dwb_root button:is([aria-pressed=true],.primary) { color:white; background:var(--primary); box-shadow:0 10px 24px rgba(99,102,241,.25); }
+.__dwb_root button:is([aria-pressed=true],.primary):enabled:hover { background:#4f46e5; box-shadow:0 18px 32px rgba(99,102,241,.35); }
+.__dwb_root button:enabled:active, .__dwb_root button:is(.primary,[aria-pressed]):enabled:active {
+  transform:translateY(0) scale(.96); box-shadow:inset 0 4px 10px rgba(67,56,202,.28);
+}
+.__dwb_root .body { min-width:0; min-height:0; flex:1; overflow:auto; padding:24px; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--track) transparent; }
+.__dwb_root .body > fieldset { display:grid; min-width:0; grid-template-columns:repeat(12,minmax(0,1fr)); gap:24px; }
+.__dwb_root .card { grid-column:span 12; min-width:0; background:var(--card); padding:32px; border-radius:24px; box-shadow:var(--lift);
+  display:flex; flex-direction:column; gap:24px; transition:transform .5s ease-in-out,box-shadow .5s ease-in-out,background .3s; }
+.__dwb_root .card h3 { display:flex; align-items:center; gap:16px; font-size:20px; font-weight:600; line-height:1.4; }
+.__dwb_root svg { flex:none; display:block; }
+.__dwb_root .chip { width:56px; height:56px; flex:none; display:grid; place-items:center; color:var(--icon); background:var(--well); border-radius:999px; transition:transform .5s,background .5s; }
+@media (hover:hover) {
+  .__dwb_root .card:hover { transform:translateY(-8px); box-shadow:0 24px 48px rgba(99,102,241,.20); }
+  .__dwb_root .card:hover .chip { transform:scale(1.1); background:color-mix(in srgb,var(--well) 80%,var(--card)); }
+  .__dwb_root .card .chip:hover { background:rgba(99,102,241,.16); }
+}
+.__dwb_root .line { min-height:32px; justify-content:space-between; font-size:16px; line-height:1.65; }
+.__dwb_root .line > :first-child { flex:1; min-width:0; }
+.__dwb_root .line > span + span { overflow-wrap:anywhere; min-width:0; max-width:65%; }
+.__dwb_root label.line:has(input:disabled) > span { color:var(--muted); }
+.__dwb_root label.line:has(input:enabled) { cursor:pointer; }
+.__dwb_root .line > .inline { flex:2; }
+.__dwb_root .grow { flex:1; }
+.__dwb_root .wrap { flex-wrap:wrap; }
+.__dwb_root .equal button { flex:1; }
+.__dwb_root .file { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.__dwb_root input[type=checkbox] {
+  flex:none; appearance:none; width:48px; height:24px; padding:3px; background:var(--track);
+  border-radius:999px; transition:background .3s;
+}
+.__dwb_root input[type=checkbox]:checked { background:var(--primary); }
+.__dwb_root input[type=checkbox]::before { content:""; display:block; width:18px; height:18px; border-radius:50%; background:white; transition:transform .3s ease-in-out; }
+.__dwb_root input[type=checkbox]:checked::before { transform:translateX(24px); }
+.__dwb_root input[type=range] {
+  flex:1; appearance:none; height:32px; padding:0; border-radius:16px; min-width:48px; width:100%; box-shadow:none;
+  background:linear-gradient(to right,var(--primary) var(--fill), var(--track) var(--fill)) center / 100% 6px no-repeat;
+}
+.__dwb_root input[type=range]::-webkit-slider-thumb { appearance:none; width:20px; height:20px; border-radius:50%; background:white; box-shadow:0 0 0 2px #818cf8 inset,0 6px 24px #6366f139; }
+.__dwb_root input[type=range]::-moz-range-thumb { width:18px; height:18px; border-radius:50%; background:white; border:2px solid #818cf8; }
+.__dwb_root .amount { min-width:48px; text-align:right; font-variant-numeric:tabular-nums; }
+.__dwb_root select, .__dwb_root .pixels { background:var(--canvas); color:var(--ink); padding:14px 20px; border-radius:16px; line-height:20px; transition:background .3s, box-shadow .3s; }
+.__dwb_root select:focus, .__dwb_root .pixels:focus-within { background:var(--card); box-shadow:0 0 0 4px rgba(99,102,241,.2),0 10px 26px rgba(99,102,241,.14); outline:none; }
+.__dwb_root select { flex:2; }
+.__dwb_root .pixels { display:flex; gap:6px; align-items:center; }
+.__dwb_root .pixels input { width:42px; appearance:textfield; color:inherit; text-align:center; background:transparent; outline:none; padding:0; box-shadow:none; }
+.__dwb_root input::-webkit-inner-spin-button { appearance:none; }
+.__dwb_root footer { padding:8px 24px 20px; flex-wrap:wrap; gap:12px; }
+.__dwb_root footer button:not(.plain) { min-width:100px; }
+.__dwb_root footer .status { flex:1; font-size:14px; color:var(--muted); }
+.__dwb_root .error, .__dwb_root footer .error { color:var(--error); }
+.__dwb_root .success:before { content:""; display:inline-block; width:10px; height:10px; background:#10b981; border-radius:50%; margin-right:6px; }
+.__dwb_root .fallback { padding:32px; display:flex; align-items:center; gap:16px; }
+.__dwb_root .events { display:grid; gap:16px; font-size:14px; }
+.__dwb_root pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; font:14px/1.65 Consolas,monospace; }
+.__dwb_root .scene { display:grid; place-items:center; min-height:136px; }
+.__dwb_root .orb { width:96px; height:96px; display:grid; place-items:center; border-radius:50%; position:relative; background:linear-gradient(white,#f3f0fd); transition:box-shadow .5s; }
+.__dwb_root .glow { box-shadow:0 0 32px color-mix(in srgb,var(--tone) 42%,transparent); }
+.__dwb_root .pulse { animation:pearlPulse 2.2s ease-in-out infinite alternate; }
+@keyframes pearlPulse { to { box-shadow:0 0 24px color-mix(in srgb,var(--tone) 18%, transparent); } }
+.__dwb_root .orb img { width:96px; height:96px; }
+.__dwb_root .orb svg { position:absolute; width:112px; height:112px; transform:rotate(-90deg); }
+@container pearl (max-width:560px) {
+  .__dwb_root .head { padding:20px 16px 16px; gap:8px; }
+  .__dwb_root .head h2 { font-size:20px; }
+  .__dwb_root .nav { margin-inline:16px; }
+  .__dwb_root .body { padding-inline:16px; }
+  .__dwb_root .card { padding:24px 16px; }
+  .__dwb_root .grid, .__dwb_root .inline, .__dwb_root .line { gap:8px; }
+  .__dwb_root .line { font-size:14px; }
+  .__dwb_root button { padding:12px 8px; font-size:14px; }
+  .__dwb_root .modes button { flex-direction:column; }
+  .__dwb_root .pixels { padding-inline:8px; }
+  .__dwb_root footer { padding-inline:16px; gap:8px; }
+  .__dwb_root .line:has(input[type=range]) { display:grid; grid-template-columns:1fr; }
+  .__dwb_root .line:has(input[type=range]) .inline { width:100%; }
+  .__dwb_root footer .status:not(:empty) { order:4; flex-basis:100%; }
+  .__dwb_root footer button.plain { margin-right:auto; }
+  .__dwb_root footer button:not(.plain) { min-width:64px; }
+}
+@container pearl (max-width:375px) {
+  .__dwb_root .nav button { grid-column:span 6; }
+  .__dwb_root .modes button { grid-column:span 12; flex-direction:row; }
+  .__dwb_root .head .connection { font-size:12px; }
+  .__dwb_root .head { column-gap:6px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .__dwb_root *, .__dwb_root *::before { transition:none!important; animation:none!important; }
+  .__dwb_root :is(button,.card,.chip) { transform:none!important; }
+}
 `;
 
     // ── Web Audio: synthesized process notification sounds ────────────────
@@ -350,7 +498,6 @@ window.__ModuleLoader__.load({
 
     // ── config store (GET/PATCH, serialized writes) ───────────────────────
     var configState = { value: Object.assign({}, CONFIG_DEFAULTS), ready: false };
-    var configListeners = [];
     function readConfig() {
       return configState.value;
     }
@@ -369,27 +516,6 @@ window.__ModuleLoader__.load({
       configState.ready = true;
       return next;
     }
-    function onConfig(listener) {
-      configListeners.push(listener);
-      return function () {
-        var at = configListeners.indexOf(listener);
-        if (at >= 0) configListeners.splice(at, 1);
-      };
-    }
-    function emitConfig() {
-      var list = configListeners.slice();
-      for (var i = 0; i < list.length; i += 1) {
-        try {
-          list[i](configState.value);
-        } catch (e) {
-          console.error(LOG + " config listener failed:", errText(e));
-        }
-      }
-    }
-    /**
-     * Serializes PATCH writes so a later one can never interleave with (and
-     * overwrite) an earlier one — borrowed from maid-whale's write queue.
-     */
     function createConfigWriteQueue(url) {
       var tail = Promise.resolve(null);
       return function (patch) {
@@ -423,20 +549,12 @@ window.__ModuleLoader__.load({
       };
     }
     var patchConfig = createConfigWriteQueue(CONFIG_URL);
-    /** Apply a local patch optimistically and push it to the host. */
+    // A rejected PATCH must leave the draft dirty and retryable.
     function applyConfigPatch(patch) {
-      mergeConfig(patch);
-      emitConfig();
-      return patchConfig(patch).then(function (result) {
-        // The optimistic merge above already applied the change locally, so a
-        // 204/empty reply just confirms it.
-        if (!result || !result.ok) return null;
-        var body = result.body;
-        var fresh = pick(body, "config") || (body && typeof body === "object" && body.ok !== false ? body : null);
-        if (fresh) {
-          mergeConfig(fresh);
-          emitConfig();
-        }
+      return patchConfig(patch).then(result => {
+        if (!result?.ok) return null;
+        mergeConfig(patch);
+        mergeConfig(result.body?.config || result.body);
         return result;
       });
     }
@@ -450,9 +568,9 @@ window.__ModuleLoader__.load({
           var raw = pick(body, "config") || body;
           if (raw && typeof raw === "object") {
             mergeConfig(raw);
-            emitConfig();
+            return readConfig();
           }
-          return readConfig();
+          return null;
         })
         .catch(function (e) {
           console.error(LOG + " config load failed:", errText(e));
@@ -600,384 +718,241 @@ window.__ModuleLoader__.load({
     }
 
     // ── settings section component ───────────────────────────────────────
+    var ICONS = {
+      "palette": "M12 2 C6 2 2 6 2 12 C2 18 7 22 12 22 C16 22 14 19 14 17 C14 14 17 15 19 15 C25 15 22 2 12 2 Z M6 12 L6.5 12 M8 7.5 L8.5 7.5 M13 6 L13.5 6 M17 9 L17.5 9",
+      "shell": "M8 21 L3 15 C0 11 2 8 4 8 C4 5 6 4 8 5 C9 1 15 1 16 5 C18 4 20 5 20 8 C22 8 24 11 21 15 L16 21 Z M8 5 L10 15 M16 5 L14 15 M9 21 L8 22 M15 21 L16 22",
+      "system": "M4 4 L20 4 C21 4 22 5 22 6 L22 16 C22 17 21 18 20 18 L4 18 C3 18 2 17 2 16 L2 6 C2 5 3 4 4 4 Z M12 18 L12 21 M8 21 L16 21",
+      "light": "M17 12 C17 19 7 19 7 12 C7 5 17 5 17 12 Z M12 1 L12 3 M12 21 L12 23 M1 12 L3 12 M21 12 L23 12 M4 4 L5.5 5.5 M18.5 18.5 L20 20 M4 20 L5.5 18.5 M18.5 5.5 L20 4",
+      "dark": "M21 13 C20 21 10 25 4 17 C0 11 4 4 10 3 C7 11 14 17 21 13 Z",
+      "sound": "M3 9 L7 9 L12 4 L12 20 L7 15 L3 15 Z M16 8 C18 10 18 14 16 16 M19 5 C23 9 23 15 19 19",
+      "bell": "M3 17 C6 14 5 12 6 8 C7 1 17 1 18 8 C19 12 18 14 21 17 Z M10 21 C11 22 13 22 14 21",
+      "preview": "M22 12 C22 25 2 25 2 12 C2 -1 22 -1 22 12 Z M10 8 L16 12 L10 16 Z",
+      "advanced": "M3 6 L8 6 M12 6 L21 6 M8 4 L12 4 L12 8 L8 8 Z M3 17 L13 17 M17 17 L21 17 M13 15 L17 15 L17 19 L13 19 Z",
+      "activity": "M2 12 L7 12 L10 4 L14 20 L17 12 L22 12"
+};
+    function icon(name, size) {
+      return h("svg", { width: size, height: size, viewBox:"0 0 24 24", fill:"none", stroke:"currentColor",
+        strokeWidth:1.8, strokeLinecap:"round", strokeLinejoin:"round", "aria-hidden":true }, h("path", { d: ICONS[name] }));
+    }
+    function card(glyph, title, ...children) {
+      return h("section", { className:"card", key:glyph },
+        h("h3", null, h("span", {className:"chip"}, icon(glyph, 28)), title), ...children);
+    }
+    function button(title, onClick, props, glyph) {
+      return h("button", Object.assign({type:"button", onClick}, props), glyph ? icon(glyph, 20) : null, title);
+    }
+
+    // The preview only reads fixed desktop artwork. It never emits session events or sounds.
+    function Preview({t, draft}) {
+      var [mode, setMode] = react.useState("IDLE");
+      var [step, setStep] = react.useState(0);
+      var [frames, setFrames] = react.useState(null);
+      var [attempt, retry] = react.useState(0);
+      var timer = react.useRef(null);
+      function stop() { clearTimeout(timer.current); }
+      react.useEffect(() => {
+        var alive = true;
+        setFrames(null);
+        fetch(CONFIG_URL + "?preview=1").then(r => r.ok ? r.json() : null)
+          .then(data => { if (alive) setFrames(data?.closed ? data : false); })
+          .catch(() => { if (alive) setFrames(false); });
+        return () => { alive = false; stop(); };
+      }, [attempt]);
+      function show(next, n) { stop(); setMode(next); setStep(n); }
+      function walk() {
+        var steps = [["THINKING",0,400],["WORKING",1,600],["WORKING",2,600],["WORKING",3,600],
+          ["WORKING",4,600],["WAITING",0,900],["SUCCESS",5,700],["IDLE",0,0]];
+        function next() {
+          var [s,n,ms] = steps.shift();
+          show(s,n);
+          if (ms) timer.current = setTimeout(next,ms);
+        }
+        next();
+      }
+      var colors = { IDLE:"white", THINKING:"blue", WORKING:"blue", WAITING:"orange", SUCCESS:"green", ERROR:"red", DISCONNECTED:"closed" };
+      var shade = colors[mode];
+      var tone = { white:"#10b981", blue:"#60a5fa", green:"#10b981", red:"#f87171", orange:"#f59e0b", closed:"#94a3b8" }[shade];
+      var glow = draft.petShowLamp && mode !== "DISCONNECTED";
+      var frame = mode === "IDLE" || mode === "DISCONNECTED" ? "closed" : glow ? shade : "white";
+      return card("preview",t("previewTab"),
+        h("div", {className:"scene"}, frames === false ? button(t("retryPreview"), () => retry(attempt+1))
+          : !frames ? t("loadingPreview") : h("div", {
+            className:"orb" + (glow ? " glow" + (["blue","orange"].includes(shade) ? " pulse" : "") : ""),
+            style:{"--tone":tone, animationDuration:mode==="WAITING"?"850ms":"2200ms", filter:mode==="DISCONNECTED"?"grayscale(1) brightness(.75)":"none"}
+          }, h("img",{src:frames[frame], alt:t(mode.toLowerCase())}),
+          step && draft.petShowProgress ? h("svg",{viewBox:"0 0 112 112","aria-hidden":true},
+            h("circle",{cx:56,cy:56,r:52,fill:"none",stroke:tone,strokeWidth:4,strokeLinecap:"round",pathLength:100,strokeDasharray:(step*20)+" 100"})) : null)),
+        h("label",{className:"line"},h("span",null,t("simulate")),
+          h("select",{value:mode,onChange:e => show(e.target.value,e.target.value==="DISCONNECTED" ? 0 : step)},
+            Object.keys(colors).map(k => h("option",{key:k,value:k},t(k.toLowerCase()))))),
+        h("label",{className:"line"},h("span",null,t("simulateProgress")),
+          h("select",{value:step,disabled:mode==="DISCONNECTED",onChange:e=>show(mode,Number(e.target.value))},
+            [0,1,2,3,4,5].map(n => h("option",{key:n,value:n},n?n+"/5":t("noProgress"))))),
+        h("div",{className:"inline equal"},button(t("walk"),walk),button(t("rewind"),()=>show("IDLE",0))));
+    }
+
     function createSettingsSection() {
       function SettingsSection(props) {
-        var [status, setStatus] = react.useState("loading");
-        var [saved, setSaved] = react.useState(null);
-        var [draft, setDraft] = react.useState(null);
+        var t = props?.t || tr;
+        var [page, setPage] = react.useState(0);
         var [state, setState] = react.useState(lastState);
+        var [saved, setSaved] = react.useState(null);
+        var [edits, setEdits] = react.useState({});
         var [busy, setBusy] = react.useState(false);
-        var [notice, setNotice] = react.useState(null);
-        var [error, setError] = react.useState(null);
-        var t = props && typeof props.t === "function" ? props.t : tr;
-
-        react.useEffect(function () {
-          var alive = true;
-          loadConfig().then(function (value) {
-            if (!alive) return;
-            if (!value) {
-              setStatus("error");
-              return;
-            }
-            setSaved(Object.assign({}, value));
-            setDraft(Object.assign({}, value));
-            setStatus("ready");
-          });
-          var offState = onState(function (next) {
-            if (alive) setState(next);
-          });
-          var offConfig = onConfig(function (next) {
-            if (!alive) return;
-            setSaved(Object.assign({}, next));
-            // Never clobber a draft the user is still editing.
-            setDraft(function (prev) {
-              return prev === null ? Object.assign({}, next) : prev;
-            });
-          });
-          return function () {
-            alive = false;
-            offState();
-            offConfig();
-          };
+        var [notice, setNotice] = react.useState("");
+        var [error, setError] = react.useState("");
+        var [attempt, retry] = react.useState(0);
+        var [systemDark, setDark] = react.useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+        var body = react.useRef(null);
+        var ready = react.useRef(false);
+        react.useEffect(() => {
+          var media = window.matchMedia("(prefers-color-scheme: dark)");
+          var update = () => setDark(media.matches);
+          media.addEventListener("change", update);
+          update();
+          return () => media.removeEventListener("change", update);
         }, []);
+        react.useEffect(() => {
+          var alive = true;
+          ready.current = false;
+          setError("");
+          loadConfig().then(value => {
+            if (!alive) return;
+            if (!value) { setError("unavailable"); return; }
+            ready.current = true;
+            setSaved(value);
+          });
+          var off = onState(next => {
+            if (!alive) return;
+            setState(next);
+            if (ready.current && next.config) setSaved(readConfig());
+          });
+          return () => { alive = false; off(); };
+        }, [attempt]);
+        react.useEffect(() => {
+          if (body.current) body.current.scrollTop = 0;
+          setNotice("");
+        }, [page]);
 
-        function set(key, value) {
-          setDraft(function (prev) {
-            var next = Object.assign({}, prev || {});
-            next[key] = value;
+        var draft = Object.assign({}, saved || CONFIG_DEFAULTS, edits);
+        var dark = draft.settingsTheme === "dark" || (draft.settingsTheme === "system" && systemDark);
+        var root = {className:"__dwb_root", "data-dark":String(dark)};
+        if (!saved) return h("div",root,h("div",{className:"fallback",role:"status"},
+          error ? t(error) : t("loading"),error ? button(t("retry"),()=>retry(attempt+1)) : null));
+
+        function change(next) { setEdits(next); setNotice(""); setError(""); }
+        function set(key, val) {
+          change(prev => {
+            var next = Object.assign({},prev,{[key]:val});
+            if (val === saved[key]) delete next[key];
             return next;
           });
-          setNotice(null);
-          setError(null);
         }
-
-        function changedKeys(base, next) {
-          var out = {};
-          for (var i = 0; i < CONFIG_KEYS.length; i += 1) {
-            var key = CONFIG_KEYS[i];
-            if (key === "position") continue;
-            var a = next ? next[key] : void 0;
-            var b = base ? base[key] : void 0;
-            if (typeof a === "boolean" || typeof b === "boolean") {
-              if (Boolean(a) !== Boolean(b)) out[key] = Boolean(a);
-              continue;
-            }
-            if (typeof a === "number" || typeof b === "number") {
-              var na = Number(a);
-              var nb = Number(b);
-              if (!(isFinite(na) && isFinite(nb) && na === nb)) out[key] = isFinite(na) ? na : CONFIG_DEFAULTS[key];
-              continue;
-            }
-            if (a !== b) out[key] = a;
-          }
-          return out;
-        }
-
-        function onSave() {
+        function normalizeSize(v) { return v === "" ? saved.petSize : clamp(Math.round(Number(v)),28,256); }
+        async function save() {
           if (busy) return;
-          var patch = changedKeys(saved, draft);
-          if (Object.keys(patch).length === 0) {
-            setNotice(t("saved"));
-            setError(null);
-            return;
+          var patch = {};
+          for (var key of CONFIG_KEYS) {
+            var value = key === "petSize" ? normalizeSize(draft[key]) : draft[key];
+            if (value !== saved[key]) patch[key] = value;
           }
           setBusy(true);
-          setNotice(null);
-          setError(null);
-          applyConfigPatch(patch)
-            .then(function (result) {
-              if (!result) throw new Error("request failed");
-              setBusy(false);
-              setNotice(t("saved"));
-              setError(null);
-              setSaved(Object.assign({}, readConfig()));
-            })
-            .catch(function (e) {
-              setBusy(false);
-              setError(t("conflict"));
-              console.error(LOG + " save failed:", errText(e));
-            });
+          setNotice("");
+          setError("");
+          try {
+            if (Object.keys(patch).length) {
+              if (!await applyConfigPatch(patch)) throw new Error("config update rejected");
+              setSaved(readConfig());
+            }
+            setEdits({});
+            setNotice("saved");
+          } catch { setError("conflict"); }
+          finally { setBusy(false); }
         }
 
-        function onReset() {
-          var patch = {};
-          for (var i = 0; i < CONFIG_KEYS.length; i += 1) {
-            var key = CONFIG_KEYS[i];
-            if (key === "position") continue;
-            if (draft && draft[key] !== CONFIG_DEFAULTS[key]) patch[key] = CONFIG_DEFAULTS[key];
+        function toggle(key, text, disabled) {
+          return h("label",{className:"line",key},h("span",null,text || t(key)),
+            h("input",{type:"checkbox",role:"switch",checked:!!draft[key],disabled,
+              onChange:e=>set(key,e.target.checked)}));
+        }
+        function range(key, text, disabled) {
+          var size = key === "petSize";
+          var min = size ? 28 : 0, max = size ? 256 : 100;
+          var value = size ? normalizeSize(draft[key]) : Math.round(100*draft[key]);
+          return h("div",{className:"line",key},h("span",null,text),
+            h("div",{className:"inline"},
+              h("input",{type:"range",min,max,step:size?1:5,value,disabled,"aria-label":text,
+                style:{"--fill":100*(value-min)/(max-min)+"%"},onChange:e=>set(key, Number(e.target.value)/(size?1:100))}),
+              size ? h("label",{className:"pixels"},h("input",{type:"number",min,max,step:1,disabled,value:draft.petSize,
+                "aria-label":text+" px", onChange:e=>set(key,e.target.value),onKeyDown:e=>{ if(e.key==="Enter") e.currentTarget.blur(); },onBlur:e=>set(key,normalizeSize(e.target.value))}),"px")
+                : h("span",{className:"amount muted"},value+"%")));
+        }
+        var desktopOff = !draft.petEnabled;
+        var silent = desktopOff || !draft.petSoundEnabled;
+        var kinds = ["Success","Error","Waiting"];
+        var snap = state?.snapshot || {};
+        var online = !!snap.state && snap.state !== "DISCONNECTED";
+        function appearance() {
+          return [
+            card("palette",t("theme"),h("div",{className:"grid modes",role:"group","aria-label":t("theme")},
+              ["system","light","dark"].map(k=>button(t(k),()=>set("settingsTheme",k),{key:k,"aria-pressed":draft.settingsTheme===k},k)))),
+            card("shell",t("display"),toggle("enabled"),toggle("petEnabled"),range("petSize",t("petSize"),desktopOff),
+              ...["petShowLamp","petShowProgress","petShowBubble"].map(k => toggle(k,t(k),desktopOff)))
+          ];
+        }
+        function sounds() {
+          return [
+            card("sound",t("desktopSounds"),range("soundVolume",t("soundVolume")),
+              h("p",{className:"muted"},t("masterHint")),toggle("petSoundEnabled",null,desktopOff),
+              ...kinds.flatMap(k => {
+                var key="petSound"+k+"File";
+                var name=String(draft[key]||"").split(/[\\/]/).pop() || t("petSoundBuiltin");
+                return [toggle("petSoundOn"+k,t("soundOn"+k),silent),
+                  range("petSound"+k+"Volume",t("soundOn"+k)+t("eventVolume"),silent),
+                  h("div",{className:"inline",key},h("span",{className:"muted grow file",title:name},name),
+                    button(t("defaultSound"),()=>set(key,""),{disabled:silent || !draft[key],"aria-label":t("soundOn"+k)+" "+t("defaultSound")}))];
+              }), h("p",{className:"muted"},t("petSoundFileHint"))),
+            card("bell",t("groupSound"),toggle("soundEnabled"),...kinds.map(k=>toggle("soundOn"+k,null,!draft.soundEnabled)),
+              h("div",{className:"inline wrap"},h("span",null,t("preview")),kinds.map(k=>button(t("preview"+k),()=>{
+                setError(playSound(k.toLowerCase(),draft.soundVolume)?"":"silent");
+              },{key:k,disabled:!draft.soundVolume}))))
+          ];
+        }
+        function advanced() {
+          var events = (state?.events || []).slice(0,10);
+          var progress = snap.progress;
+          function kv(name, value) {
+            return h("div",{className:"line"},h("span",{className:"muted"},t(name)), h("span",null,value));
           }
-          setDraft(function (prev) {
-            var next = Object.assign({}, prev || {});
-            for (var k in patch) if (Object.prototype.hasOwnProperty.call(patch, k)) next[k] = patch[k];
-            return next;
-          });
-          setNotice(null);
-          setError(null);
+          return [
+            card("advanced",t("session"),toggle("includeSubagents"),toggle("debugLog")),
+            card("activity",t("diagnosis"),
+              kv("port",location.port || "—"),kv("dbgState",t((snap.state||"DISCONNECTED").toLowerCase())),
+              kv("dbgSeq",state?.soundSeq ?? 0),
+              kv("dbgProgress",progress ? [progress.completed+"/"+progress.total,progress.current].filter(Boolean).join(" · ") : "—"),
+              h("p",{className:"muted"},t("dbgSnapshot")),
+              h("p",{className:"events"},[snap.title,snap.detail,snap.phase].filter(Boolean).join(" · ") || "—"),
+              h("p",{className:"muted"},t("dbgEvents")),
+              h("div",{className:"events"},events.length ? events.map((e,i) => h("div",{key:e.seq??i},
+                [fmtClock(e.at),t(e.kind || "disconnected"),e.title,e.detail,e.sound===false?"":t("soundFlag")].filter(Boolean).join(" · "))) : t("noEvents")),
+              h("p",{className:"muted"},t("dbgLog")),h("pre",null,(state?.log||[]).slice(-12).join("\n") || t("noLog")))
+          ];
         }
-
-        if (status === "loading") return h("p", { className: "__dwb_note" }, t("loading"));
-        if (status === "error" || !draft) return h("p", { className: "__dwb_note" }, t("unavailable"));
-
-        function checkbox(key, label, disabled) {
-          return h(
-            "label",
-            { className: "__dwb_row", key: key },
-            h("span", { className: "__dwb_rowLabel" }, label),
-            h("input", {
-              className: "__dwb_check",
-              type: "checkbox",
-              checked: Boolean(draft[key]),
-              disabled: Boolean(disabled),
-              onChange: function (ev) {
-                set(key, ev.target.checked);
-              }
-            })
-          );
-        }
-
-        // 桌面球单个音效：文件名（只读）+ 独立音量滑块。
-        // 文件本身只能在桌宠设置页里选（浏览器读不到本地文件），
-        // 但两边的「音量」是同一份配置，改了会互相看到。
-        function soundRow(suffix, label) {
-          var volKey = "petSound" + suffix + "Volume";
-          var fileKey = "petSound" + suffix + "File";
-          var vol = clamp(num(draft[volKey], 1), 0, 1);
-          var file = String(draft[fileKey] || "");
-          var shown = file ? String(file).split(/[\\/]/).pop() : t("petSoundBuiltin");
-          return h(
-            "div",
-            { className: "__dwb_row" },
-            h("span", { className: "__dwb_rowLabel" }, label),
-            h("span", { className: "__dwb_value", title: file || "" }, shown),
-            h("input", {
-              className: "__dwb_range",
-              type: "range",
-              min: 0,
-              max: 100,
-              step: 5,
-              value: String(Math.round(vol * 100)),
-              disabled: !draft.petSoundEnabled,
-              onChange: function (ev) {
-                set(volKey, clamp(num(ev.target.value, 100), 0, 100) / 100);
-              }
-            }),
-            h("span", { className: "__dwb_value" }, Math.round(vol * 100) + "%")
-          );
-        }
-
-        var snapshot = pick(state, "snapshot") || {};
-        var progress = pick(snapshot, "progress");
-        var events = (pick(state, "events") || []).slice(-10).reverse();
-        var logLines = (pick(state, "log") || []).slice(-12);
-        var volume = clamp(num(draft.soundVolume, CONFIG_DEFAULTS.soundVolume), 0, 1);
-
-        return h(
-          "div",
-          { className: "__dwb_root" },
-          h("h2", { className: "__dwb_hTitle" }, t("title")),
-          h("p", { className: "__dwb_intro" },
-            t("intro") + " · 版本 v" + String(pick(state, "version") || "?")),
-
-          h(
-            "section",
-            { className: "__dwb_group" },
-            h("p", { className: "__dwb_gTitle" }, t("groupBasic")),
-            checkbox("enabled", t("enabled"))
-          ),
-
-          h(
-            "section",
-            { className: "__dwb_group" },
-            h("p", { className: "__dwb_gTitle" }, t("groupSound")),
-            checkbox("soundEnabled", t("soundEnabled")),
-            h(
-              "label",
-              { className: "__dwb_row" },
-              h("span", { className: "__dwb_rowLabel" }, t("soundVolume")),
-              h("input", {
-                className: "__dwb_range",
-                type: "range",
-                min: 0,
-                max: 100,
-                step: 5,
-                value: String(Math.round(volume * 100)),
-                disabled: !draft.soundEnabled,
-                onChange: function (ev) {
-                  set("soundVolume", clamp(num(ev.target.value, 50), 0, 100) / 100);
-                }
-              }),
-              h("span", { className: "__dwb_value" }, Math.round(volume * 100) + "%")
-            ),
-            checkbox("soundOnSuccess", t("soundOnSuccess")),
-            checkbox("soundOnError", t("soundOnError")),
-            checkbox("soundOnWaiting", t("soundOnWaiting")),
-            h(
-              "div",
-              { className: "__dwb_actions" },
-              h("span", { className: "__dwb_rowLabel" }, t("preview")),
-              h(
-                "button",
-                {
-                  className: "__dwb_btn",
-                  type: "button",
-                  onClick: function () {
-                    playSound("success", volume);
-                  }
-                },
-                t("previewSuccess")
-              ),
-              h(
-                "button",
-                {
-                  className: "__dwb_btn",
-                  type: "button",
-                  onClick: function () {
-                    playSound("error", volume);
-                  }
-                },
-                t("previewError")
-              ),
-              h(
-                "button",
-                {
-                  className: "__dwb_btn",
-                  type: "button",
-                  onClick: function () {
-                    playSound("waiting", volume);
-                  }
-                },
-                t("previewWaiting")
-              )
-            )
-          ),
-
-          // ── 桌面悬浮球（独立 exe）──
-          h(
-            "section",
-            { className: "__dwb_group" },
-            h("p", { className: "__dwb_gTitle" }, t("groupPet")),
-            h("p", { className: "__dwb_note" }, t("petIntro")),
-            checkbox("petEnabled", t("petEnabled")),
-            h(
-              "label",
-              { className: "__dwb_row" },
-              h("span", { className: "__dwb_rowLabel" }, t("petSize")),
-              h("input", {
-                className: "__dwb_range",
-                type: "range",
-                min: 28,
-                max: 256,
-                // 2026-11-16：主人要求 1px 步长（后端 schema 的 step(2) 已去掉）
-                step: 1,
-                value: String(num(draft.petSize, CONFIG_DEFAULTS.petSize)),
-                disabled: !draft.petEnabled,
-                onChange: function (ev) {
-                  set("petSize", clamp(Math.round(num(ev.target.value, 70)), 28, 256));
-                }
-              }),
-              h("span", { className: "__dwb_value" }, num(draft.petSize, CONFIG_DEFAULTS.petSize) + "px")
-            ),
-            checkbox("petShowLamp", t("petShowLamp"), !draft.petEnabled),
-            checkbox("petShowProgress", t("petShowProgress"), !draft.petEnabled),
-            checkbox("petShowBubble", t("petShowBubble"), !draft.petEnabled),
-            checkbox("petSoundEnabled", t("petSoundEnabled"), !draft.petEnabled),
-            h("p", { className: "__dwb_note" }, t("petSoundFileHint")),
-            soundRow("PetSoundSuccess", "task done", t("previewSuccess")),
-            soundRow("PetSoundError", "error", t("previewError")),
-            soundRow("PetSoundWaiting", "waiting", t("previewWaiting"))
-          ),
-
-          h(
-            "section",
-            { className: "__dwb_group" },
-            h("p", { className: "__dwb_gTitle" }, t("groupAdvanced")),
-            checkbox("includeSubagents", t("includeSubagents")),
-            checkbox("debugLog", t("debugLog"))
-          ),
-
-          h(
-            "div",
-            { className: "__dwb_actions" },
-            h(
-              "button",
-              { className: "__dwb_btn __dwb_btnPrimary", type: "button", disabled: busy, onClick: onSave },
-              t("save")
-            ),
-            h("button", { className: "__dwb_btn", type: "button", disabled: busy, onClick: onReset }, t("reset")),
-            notice ? h("span", { className: "__dwb_note" }, notice) : null,
-            error ? h("span", { className: "__dwb_err" }, error) : null
-          ),
-
-          h(
-            "section",
-            { className: "__dwb_group" },
-            h("p", { className: "__dwb_gTitle" }, t("groupDebug")),
-            h(
-              "div",
-              { className: "__dwb_kv" },
-              h("span", { className: "__dwb_kvKey" }, t("dbgState")),
-              h("span", { className: "__dwb_kvVal" }, stateLabel(String(snapshot.state || "DISCONNECTED").toUpperCase()))
-            ),
-            h(
-              "div",
-              { className: "__dwb_kv" },
-              h("span", { className: "__dwb_kvKey" }, t("dbgSeq")),
-              h("span", { className: "__dwb_kvVal" }, String(num(pick(state, "soundSeq"), 0)))
-            ),
-            h(
-              "div",
-              { className: "__dwb_kv" },
-              h("span", { className: "__dwb_kvKey" }, t("dbgProgress")),
-              h(
-                "span",
-                { className: "__dwb_kvVal" },
-                progress
-                  ? num(pick(progress, "completed"), 0) + "/" + num(pick(progress, "total"), 0) + (pick(progress, "current") ? " · " + String(pick(progress, "current")) : "")
-                  : t("none")
-              )
-            ),
-            h(
-              "div",
-              { className: "__dwb_kv" },
-              h("span", { className: "__dwb_kvKey" }, t("dbgSnapshot")),
-              h(
-                "span",
-                { className: "__dwb_kvVal" },
-                [String(pick(snapshot, "title") || ""), String(pick(snapshot, "detail") || ""), String(pick(snapshot, "phase") || "")]
-                  .filter(function (part) {
-                    return part;
-                  })
-                  .join(" · ") || t("none")
-              )
-            ),
-            h("p", { className: "__dwb_gTitle" }, t("dbgEvents")),
-            events.length === 0
-              ? h("p", { className: "__dwb_note" }, t("noEvents"))
-              : h(
-                  "div",
-                  null,
-                  events.map(function (event, index) {
-                    var kind = String(pick(event, "kind") || "").toLowerCase();
-                    return h(
-                      "div",
-                      { className: "__dwb_ev", key: String(pick(event, "seq")) + "-" + index },
-                      h("span", { className: "__dwb_evTime" }, fmtClock(pick(event, "at"))),
-                      h("span", { className: "__dwb_evKind" }, kind ? stateLabel(kind.toUpperCase()) : "-"),
-                      h(
-                        "span",
-                        { className: "__dwb_evBody" },
-                        [String(pick(event, "title") || ""), String(pick(event, "detail") || "")].filter(function (part) {
-                          return part;
-                        }).join(" — ") || "-"
-                      ),
-                      event.sound === false ? null : h("span", { className: "__dwb_evSound" }, t("soundFlag"))
-                    );
-                  })
-                ),
-            h("p", { className: "__dwb_gTitle" }, t("dbgLog")),
-            h("pre", { className: "__dwb_pre" }, logLines.length ? logLines.join("\n") : t("none"))
-          )
-        );
+        var tabs = ["appearance","sounds","previewTab","groupAdvanced"];
+        return h("div", root, h("div",{className:"shell"},
+          h("div",{className:"head"},h("h2",null,t("title")),
+            state?.version ? h("span",{className:"meta"},"v"+state.version) : null,
+            h("span",{className:"meta connection"+(online?"":" off")},t(online?"online":"disconnected"))),
+          h("div",{className:"grid nav",role:"group","aria-label":t("title")},
+            tabs.map((k,i)=>button(t(k),()=>setPage(i),{key:k,"aria-pressed":page===i}))),
+          h("div",{className:"body",ref:body},
+            h("fieldset",{disabled:busy,"aria-label":t(tabs[page])},
+              [appearance,sounds,()=>h(Preview,{t,draft}),advanced][page]())),
+          h("footer",null,
+            button(t("reset"),()=>change({...CONFIG_DEFAULTS}),{className:"plain",disabled:busy}),
+            h("span",{className:"status "+(error?"error":notice?"success":""),role:"status"},error?t(error):notice?t(notice):""),
+            button(t("cancel"),()=>change({}),{disabled:busy}),
+            button(t(busy?"saving":"save"),save,{className:"primary",disabled:busy}))));
       }
       return SettingsSection;
     }

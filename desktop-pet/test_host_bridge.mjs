@@ -26,7 +26,7 @@ const { WebServer } = requireHost('@deepseek-ai/dsh-host-webserver');
 const connection = requireHost('@deepseek-ai/dsh-client-connection');
 const pluginUrl = new URL('../index.js', import.meta.url).href;
 const built = process.argv.includes('--built');
-const dist = join(import.meta.dirname, 'dist_new', 'DSH珍珠贝悬浮球');
+const dist = join(process.env.PET_BUILD_DIR || join(import.meta.dirname, 'dist_new'), 'DSH珍珠贝悬浮球');
 const protocol = readFileSync(join(built ? join(dist, '_internal') : import.meta.dirname, 'pet-protocol.txt'), 'utf8').trim();
 let launch, child, launches = 0;
 const actions = [];
@@ -101,6 +101,22 @@ try {
   assert.equal(snapshot.status, 200);
   assert.equal((await snapshot.json()).version, version);
   console.log('PASS authenticated snapshot version', version);
+  const preview = config + '?preview=1';
+  assert.equal(await status(preview), 401);
+  assert.equal(await status(preview, 'GET', headers), 401);
+  assert.equal(await status(preview, 'GET', { ...page, origin: 'https://invalid.example' }), 403);
+  const frames = await (await fetch(preview, { headers: page })).json();
+  for (const color of ['closed','white','blue','red','green','orange']) {
+    assert.ok(frames[color]?.startsWith('data:image/png;base64,iVBOR'));
+  }
+  assert.equal(await status(config, 'PATCH', page, JSON.stringify({ settingsTheme: 'invalid' })), 400);
+  for (const settingsTheme of ['dark', 'light', 'system']) {
+    assert.equal(await status(config, 'PATCH', headers, JSON.stringify({ settingsTheme })), 200);
+    const data = await (await fetch(config, { headers: page })).json();
+    assert.equal(data.settingsTheme, settingsTheme);
+    assert.equal((await (await fetch(state, { headers })).json()).config.settingsTheme, settingsTheme);
+  }
+  console.log('PASS settings themes and authenticated preview frames');
   const readSize = async () => {
     const response = await fetch(config, { headers: page });
     assert.equal(response.status, 200);

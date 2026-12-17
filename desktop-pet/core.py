@@ -187,7 +187,13 @@ class ShellState:
 # ── 配置读写 ──────────────────────────────────────────────────────────────
 @dataclass
 class PetConfig:
-    enabled: bool = True
+    enabled: bool = True  # petEnabled，仅控制桌面进程
+    settings_theme: str = "system"
+    plugin_enabled: bool = True
+    web_sound: bool = True
+    web_success: bool = True
+    web_error: bool = True
+    web_waiting: bool = True
     sound_enabled: bool = True
     sound_volume: float = 0.6
     sound_on_success: bool = True
@@ -242,28 +248,19 @@ class PetConfig:
         """
         if not isinstance(remote, dict):
             return False
-        before = (
-            self.enabled,
-            self.sound_enabled,
-            self.show_lamp,
-            self.show_progress,
-            self.show_bubble,
-            self.ball_size,
-            self.sound_on_success,
-            self.sound_on_error,
-            self.sound_on_waiting,
-            self.sound_success_file,
-            self.sound_error_file,
-            self.sound_waiting_file,
-            self.sound_success_volume,
-            self.sound_error_volume,
-            self.sound_waiting_volume,
-            self.sound_volume,
-            self.include_subagents,
-            self.debug_log,
-        )
-        # 键名映射：DSH 配置键 -> 本机字段
+        before = self.remote_patch()
+        theme = remote.get("settingsTheme")
+        if theme in ("system", "light", "dark"):
+            self.settings_theme = theme
         mapping = {
+            "enabled": "plugin_enabled",
+            "soundEnabled": "web_sound",
+            "soundOnSuccess": "web_success",
+            "soundOnError": "web_error",
+            "soundOnWaiting": "web_waiting",
+            "petSoundOnSuccess": "sound_on_success",
+            "petSoundOnError": "sound_on_error",
+            "petSoundOnWaiting": "sound_on_waiting",
             "petEnabled": "enabled",
             "petSoundEnabled": "sound_enabled",
             "petShowLamp": "show_lamp",
@@ -284,9 +281,6 @@ class PetConfig:
 
         # 提示音：每个事件的开关 / 文件 / 独立音量（2026-11-16）
         sound_map = {
-            "petSoundOnSuccess": "sound_on_success",
-            "petSoundOnError": "sound_on_error",
-            "petSoundOnWaiting": "sound_on_waiting",
             "petSoundSuccessFile": "sound_success_file",
             "petSoundErrorFile": "sound_error_file",
             "petSoundWaitingFile": "sound_waiting_file",
@@ -306,36 +300,17 @@ class PetConfig:
                 except (TypeError, ValueError):
                     pass
 
-        after = (
-            self.enabled,
-            self.sound_enabled,
-            self.show_lamp,
-            self.show_progress,
-            self.show_bubble,
-            self.ball_size,
-            self.sound_on_success,
-            self.sound_on_error,
-            self.sound_on_waiting,
-            self.sound_success_file,
-            self.sound_error_file,
-            self.sound_waiting_file,
-            self.sound_success_volume,
-            self.sound_error_volume,
-            self.sound_waiting_volume,
-            self.sound_volume,
-            self.include_subagents,
-            self.debug_log,
-        )
-        return before != after
+        return before != self.remote_patch()
 
     def remote_patch(self) -> dict:
-        """本机外观配置对应的「插件侧键值」，用于回写给 DSH 设置页。
-
-        键名必须和 DSH 插件 schema 一致（见 index.js 的 CONFIG_KEYS）：
-        petEnabled / petSoundEnabled / petShowLamp / petShowProgress /
-        petShowBubble / petSize。
-        """
+        """所有可在两端编辑的设置。位置和窗口数据仅限本机。"""
         return {
+            "settingsTheme": self.settings_theme if self.settings_theme in ("system", "light", "dark") else "system",
+            "enabled": bool(self.plugin_enabled),
+            "soundEnabled": bool(self.web_sound),
+            "soundOnSuccess": bool(self.web_success),
+            "soundOnError": bool(self.web_error),
+            "soundOnWaiting": bool(self.web_waiting),
             "petEnabled": bool(self.enabled),
             "petSoundEnabled": bool(self.sound_enabled),
             "petShowLamp": bool(self.show_lamp),
@@ -355,7 +330,7 @@ class PetConfig:
             "petSoundErrorFile": str(self.sound_error_file or ""),
             "petSoundWaitingFile": str(self.sound_waiting_file or ""),
             # 总音量：和网页端共用同一个 soundVolume（网页的进程提示音也用它）
-            "soundVolume": round(float(self.sound_volume or 0.6), 2),
+            "soundVolume": round(float(self.sound_volume), 2),
             # 与网页端「高级」组同名：改了要一起变
             "includeSubagents": bool(self.include_subagents),
             "debugLog": bool(self.debug_log),

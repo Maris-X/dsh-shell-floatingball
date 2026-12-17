@@ -1,297 +1,403 @@
-# -*- coding: utf-8 -*-
-"""设置窗口（2026-11-16 与 DSH 网页设置页对齐）。
-
-主人要的项：
-  - 总开关、随会话统计子代理、调试日志（和网页端同名的三项）
-  - 悬浮球开关、球径（1px 步长）、光晕/进度环/气泡开关
-  - 状态音效：总开关、总音量，每个事件可单独换音频文件 + 单独音量 + 试听
-  - 版本号显示（取插件 package.json，和网页端同一个数）
-  - 调试信息（当前端口、状态、连接是否正常）
-
-只读写本地 pet-config.json，不碰 DSH 的数据；保存后由 pet.py 回写插件，
-所以两个设置界面看到的是同一份配置。
-"""
+"""Native settings dialog. Edits stay in a draft until the user saves."""
 from __future__ import annotations
 
 import os
-import sys
-
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QGuiApplication
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QGuiApplication, QFont, QFontDatabase
 from PySide6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
-    QDialog,
-    QFileDialog,
-    QFormLayout,
-    QFrame,
-    QGridLayout,
-    QGroupBox,
-    QHBoxLayout,
-    QLabel,
-    QMessageBox,
-    QPushButton,
-    QScrollArea,
-    QSlider,
-    QSpinBox,
-    QVBoxLayout,
-    QWidget,
+    QAbstractSpinBox, QButtonGroup, QDialog, QFileDialog, QFrame,
+    QHBoxLayout, QLabel, QMessageBox, QScrollArea, QSizePolicy, QSlider,
+    QSpinBox, QVBoxLayout, QWidget,
 )
 
-import art
-from core import LAMP_RULES, STATE_LABEL, PetConfig, app_version, config_path
+from core import STATE_LABEL, PetConfig, app_version, config_path
 from preview_ui import PreviewPanel
+from soft_ui import Card, SoftButton, Switch, LIGHT, DARK
 
-# 三个状态音效：kind, 界面名, 开关字段, 文件字段, 音量字段
 SOUND_ROWS = (
-    ("success", "任务完成", "sound_on_success", "sound_success_file", "sound_success_volume"),
-    ("error", "出错", "sound_on_error", "sound_error_file", "sound_error_volume"),
-    ("waiting", "等待确认", "sound_on_waiting", "sound_waiting_file", "sound_waiting_volume"),
+    ("success", "任务完成", "Success"),
+    ("error", "任务失败", "Error"),
+    ("waiting", "等待确认", "Waiting"),
 )
-
-# 设置页里预览球的固定尺寸（逻辑像素）。
-# 刻意**不跟随**「悬浮球大小」：那个值可调 28~256，跟着变会把窗口撑大再缩回，
-# 控件跟着跳位。预览的职责是看状态色和动画，不是量尺寸。
 PREVIEW_BALL_SIZE = 96
 
 
+def label(text, name="", wrap=False):
+    item = QLabel(text)
+    item.setObjectName(name)
+    item.setTextFormat(Qt.TextFormat.PlainText)
+    item.setWordWrap(wrap)
+    return item
+
+
+def row(*items, gap=16):
+    box = QHBoxLayout()
+    box.setSpacing(gap)
+    for item in items:
+        if item is None:
+            box.addStretch()
+        else:
+            box.addWidget(item)
+    return box
+
+
+def button(text, action, **kwargs):
+    item = SoftButton(text, **kwargs)
+    item.clicked.connect(action)
+    return item
+
+
+class PixelBox(QSpinBox):
+    # The Windows QSS spinbox style can reserve the entire field for hidden arrows.
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.lineEdit().setGeometry(self.rect().adjusted(6, 4, -6, -4))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if self.lineEdit() is not None:
+            self.lineEdit().setGeometry(self.rect().adjusted(6, 4, -6, -4))
+
+
 class SettingsDialog(QDialog):
-    def __init__(self, cfg: PetConfig, client, parent: QWidget | None = None) -> None:
+    def __init__(self, cfg: PetConfig, client, parent: QWidget | None = None):
         super().__init__(parent)
-        self.cfg = cfg
-        self.client = client
+        self.cfg, self.client = cfg, client
         self._version = app_version()
-        self.setWindowTitle("珍珠贝设置  ·  v%s" % self._version)
+        self.setWindowTitle("珍珠贝悬浮球 · 设置")
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        self.colors = LIGHT
+        self.setObjectName("pearlSettings")
+        font = QFont([name for name in ("Inter", "Microsoft YaHei UI", "Segoe UI") if name in QFontDatabase.families()] or ["sans-serif"])
+        font.setPixelSize(16)
+        self.setFont(font)
+        self._snd_check, self._snd_file, self._snd_name = {}, {}, {}
+        self._snd_vol, self._snd_vol_label = {}, {}
+        self._checks, self._sliders = {}, {}
+        self._cards = [[], [], [], []]
+        self._page = 0
+        self._baseline = cfg.remote_patch()
 
-        # 音效控件的引用表（kind -> 控件），保存/试听时统一读
-        self._snd_check: dict[str, QCheckBox] = {}
-        self._snd_file: dict[str, str] = {}
-        self._snd_name: dict[str, QLabel] = {}
-        self._snd_vol: dict[str, QSlider] = {}
-        self._snd_vol_label: dict[str, QLabel] = {}
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 24, 0, 20)
+        layout.setSpacing(0)
+        self.lb_online = label("", "meta")
+        head = row(label("珍珠贝悬浮球", "title"), label("v" + self._version, "meta"),
+                   None, self.lb_online, gap=12)
+        head.setContentsMargins(32, 0, 32, 16)
+        layout.addLayout(head)
+        self.tabs = QButtonGroup(self)
+        nav = row(gap=8)
+        nav.setContentsMargins(24, 0, 24, 0)
+        for index, text in enumerate(("外观", "声音", "状态预览", "高级")):
+            b = SoftButton(text, elevated=True)
+            b.setCheckable(True)
+            self.tabs.addButton(b, index)
+            nav.addWidget(b, 1)
+        self.tabs.idClicked.connect(self._select_page)
+        layout.addLayout(nav)
 
-        # 2026-11-16 主人反馈：窗口拉不动、宽度一缩就全挤在一起。
-        # 根因是内容总高已经超过屏幕（约 975px），QDialog 的尺寸完全由布局
-        # 撑开，既没法缩小也没法滚动。改法：内容放进 QScrollArea，
-        # 外框只保留「滚动区 + 底部按钮」两层，这样高度可以随便拉，
-        # 不够高就出竖向滚动条；宽度由内容最小宽度兜住，不会被挤扁。
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(10, 10, 10, 8)
-        outer.setSpacing(8)
+        self._scroll = QScrollArea()
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._content = QWidget()
+        self._content.setObjectName("canvas")
+        self._body = QVBoxLayout(self._content)
+        self._body.setContentsMargins(24, 16, 24, 28)
+        self._body.setSpacing(16)  # each card reserves another 8 px for hover
+        self._appearance()
+        self._sounds()
+        self._preview_page()
+        self._advanced()
+        self._body.addStretch()
+        self._scroll.setWidget(self._content)
+        layout.addWidget(self._scroll, 1)
 
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        reset = button("恢复默认", lambda: self._load(PetConfig().remote_patch()), plain=True)
+        cancel = button("取消", self.reject)
+        save = button("保存", self._save, primary=True, elevated=True)
+        save.setDefault(True)
+        for item in (reset, cancel, save):
+            item.setFixedWidth(104)
+        footer = row(reset, None, cancel, save, gap=12)
+        footer.setContentsMargins(24, 4, 24, 0)
+        layout.addLayout(footer)
+        self._select_page(0)
+        self._load(self._baseline)
+        QGuiApplication.styleHints().colorSchemeChanged.connect(self._theme)
+        self._refresh_debug()
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._refresh_debug)
+        self._timer.start(1000)
+        self.finished.connect(self._timer.stop)
+        self.finished.connect(self.preview.view._anim.stop)
+        self.finished.connect(self.preview._walk_timer.stop)
+        self.setMinimumSize(464, 380)
+        geo = self.screen().availableGeometry()
+        self.resize(min(680, geo.width()-48), min(960, geo.height()-72))
 
-        content = QWidget()
-        root = QVBoxLayout(content)
-        root.setContentsMargins(4, 4, 4, 4)
-        root.setSpacing(10)
+    def _card(self, page, title, icon):
+        card = Card(title, icon)
+        self._cards[page].append(card)
+        self._body.addWidget(card)
+        return card.content
 
-        # ── 基本（与网页端「基本」「高级」组对齐）──
-        gb_basic = QGroupBox("基本")
-        f0 = QFormLayout(gb_basic)
-        f0.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+    def _select_page(self, index):
+        self._page = index
+        self._refresh_debug()
+        self.tabs.button(index).setChecked(True)
+        for page, cards in enumerate(self._cards):
+            for card in cards:
+                card.setVisible(page == index)
+        self._scroll.verticalScrollBar().setValue(0)
+        if index == 2:
+            self.preview.view._anim.start()
+        else:
+            self.preview.view._anim.stop()
+            self.preview._walk_timer.stop()
 
-        self.cb_enabled = QCheckBox("启用悬浮球")
-        self.cb_enabled.setToolTip("对应插件里的 petEnabled：关掉只隐藏桌面球，托盘还能唤起")
-        self.cb_enabled.setChecked(bool(cfg.enabled))
-        f0.addRow(self.cb_enabled)
+    def _check(self, box, key, text):
+        item = Switch(text)
+        self._checks[key] = item
+        box.addWidget(item)
+        return item
 
-        self.cb_subagents = QCheckBox("随会话统计子代理")
-        self.cb_subagents.setChecked(bool(getattr(cfg, "include_subagents", False)))
-        f0.addRow(self.cb_subagents)
+    def _slider(self, box, key, text, *, size=False):
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(*((28, 256) if size else (0, 100)))
+        slider.setSingleStep(1 if size else 5)
+        slider.setAccessibleName(text)
+        slider.setMinimumHeight(32)
+        slider.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._sliders[key] = slider
+        name = label(text)
+        name.setMinimumWidth(110)
+        name.setMaximumWidth(200)
+        name.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        if size:
+            value = self.sp_size = PixelBox()
+            value.setAccessibleName(text)
+            value.setRange(28, 256)
+            value.setSuffix(" px")
+            value.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+            value.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            value.setFixedSize(96, 48)
+            value.valueChanged.connect(slider.setValue)
+            slider.valueChanged.connect(value.setValue)
+        else:
+            value = label("0%", "value")
+            value.setMinimumWidth(56)
+            value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            slider.valueChanged.connect(lambda v: value.setText(f"{v}%"))
+        controls = row(name, slider, value)
+        controls.setStretch(0, 1)
+        controls.setStretch(1, 2)
+        box.addLayout(controls)
+        return slider, value
 
-        self.cb_debuglog = QCheckBox("保留调试日志")
-        self.cb_debuglog.setChecked(bool(getattr(cfg, "debug_log", True)))
-        f0.addRow(self.cb_debuglog)
-        root.addWidget(gb_basic)
+    def _appearance(self):
+        theme = self._card(0, "界面主题", "palette")
+        self.modes = {}
+        self.themes = QButtonGroup(self)
+        choices = row(gap=8)
+        for key, text in (("system", "跟随系统"), ("light", "浅色"), ("dark", "深色")):
+            b = SoftButton(text, icon=key)
+            b.setCheckable(True)
+            self.themes.addButton(b)
+            self.modes[key] = b
+            choices.addWidget(b, 1)
+        theme.addLayout(choices)
+        self.themes.buttonClicked.connect(self._theme)
 
-        # ── 显示 ──
-        gb_show = QGroupBox("显示")
-        f1 = QFormLayout(gb_show)
-        f1.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        display = self._card(0, "悬浮球显示", "shell")
+        self.cb_global = self._check(display, "enabled", "启用悬浮球")
+        self.cb_enabled = self._check(display, "petEnabled", "启用桌面悬浮球")
+        self.sl_size, _ = self._slider(display, "petSize", "悬浮球大小", size=True)
+        self.cb_lamp = self._check(display, "petShowLamp", "显示状态光晕")
+        self.cb_progress = self._check(display, "petShowProgress", "显示进度环")
+        self.cb_bubble = self._check(display, "petShowBubble", "显示气泡提示")
 
-        self.cb_lamp = QCheckBox("显示状态光晕")
-        self.cb_lamp.setChecked(bool(cfg.show_lamp))
-        f1.addRow(self.cb_lamp)
-
-        self.cb_progress = QCheckBox("显示进度环")
-        self.cb_progress.setChecked(bool(cfg.show_progress))
-        f1.addRow(self.cb_progress)
-
-        self.cb_bubble = QCheckBox("显示气泡提示")
-        self.cb_bubble.setChecked(bool(cfg.show_bubble))
-        f1.addRow(self.cb_bubble)
-
-        # 1px 步长（2026-11-16 主人要求）：插件 schema 已同步去掉 step(2)
-        self.sp_size = QSpinBox()
-        self.sp_size.setRange(28, 256)
-        self.sp_size.setSingleStep(1)
-        self.sp_size.setSuffix(" px")
-        self.sp_size.setValue(int(cfg.ball_size or 70))
-        f1.addRow("悬浮球大小", self.sp_size)
-        root.addWidget(gb_show)
-
-        # ── 状态提示音 ──
-        gb_sound = QGroupBox("状态提示音")
-        v2 = QVBoxLayout(gb_sound)
-
-        self.cb_sound = QCheckBox("启用提示音")
-        self.cb_sound.setChecked(bool(cfg.sound_enabled))
-        v2.addWidget(self.cb_sound)
-
-        row_vol = QHBoxLayout()
-        row_vol.addWidget(QLabel("总音量"))
-        self.sl_vol = QSlider(Qt.Orientation.Horizontal)
-        self.sl_vol.setRange(0, 100)
-        self.sl_vol.setSingleStep(5)
-        self.sl_vol.setValue(int(round(float(cfg.sound_volume or 0.6) * 100)))
-        self.lb_vol = QLabel("%d%%" % self.sl_vol.value())
-        self.lb_vol.setMinimumWidth(42)
-        self.sl_vol.valueChanged.connect(lambda v: self.lb_vol.setText("%d%%" % v))
-        row_vol.addWidget(self.sl_vol, 1)
-        row_vol.addWidget(self.lb_vol)
-        v2.addLayout(row_vol)
-
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setColumnStretch(2, 1)
-        for row, (kind, label, on_key, file_key, vol_key) in enumerate(SOUND_ROWS):
-            cb = QCheckBox(label)
-            cb.setChecked(bool(getattr(cfg, on_key, True)))
-            self._snd_check[kind] = cb
-            grid.addWidget(cb, row, 0)
-
-            btn_pick = QPushButton("选择…")
-            btn_pick.setFixedWidth(66)
-            btn_pick.setToolTip("选一个音频文件；会转成 WAV 并对齐响度")
-            btn_pick.clicked.connect(lambda _=False, k=kind: self._pick_sound(k))
-            grid.addWidget(btn_pick, row, 1)
-
-            path = str(getattr(cfg, file_key, "") or "")
-            self._snd_file[kind] = path
-            name = QLabel(self._file_label(path))
-            name.setToolTip(path or "内置音效")
-            name.setStyleSheet("color: #666;")
+    def _sounds(self):
+        box = self._card(1, "桌面提示音", "sound")
+        self.sl_vol, self.lb_vol = self._slider(box, "soundVolume", "总音量")
+        box.addWidget(label("总音量同时影响桌面提示音和进程提示音。", "meta", True))
+        self.cb_sound = self._check(box, "petSoundEnabled", "播放状态提示音")
+        self._sound_tools = []
+        for kind, text, suffix in SOUND_ROWS:
+            self._snd_check[kind] = self._check(box, "petSoundOn"+suffix, text)
+            self._snd_vol[kind], self._snd_vol_label[kind] = self._slider(
+                box, "petSound"+suffix+"Volume", text+"音量")
+            name = label("", "meta")
+            name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             self._snd_name[kind] = name
-            grid.addWidget(name, row, 2)
+            tools = [button("选择…", lambda _=False, k=kind: self._pick_sound(k)),
+                     button("默认", lambda _=False, k=kind: self._reset_sound(k)),
+                     button("试听", lambda _=False, k=kind: self._preview(k))]
+            for item in tools:
+                item.setFixedWidth(76)
+                item.setAccessibleName(text + item.text())
+            self._sound_tools.extend(tools)
+            controls = row(name, *tools, gap=8)
+            controls.setStretch(0, 1)
+            box.addLayout(controls)
+        self.lb_snd_hint = label("自定义音频将转为 WAV，响度统一为 −19.5 LUFS。", "meta", True)
+        box.addWidget(self.lb_snd_hint)
+        web = self._card(1, "进程提示音", "bell")
+        self.cb_web = self._check(web, "soundEnabled", "启用进程提示音")
+        for _, text, suffix in SOUND_ROWS:
+            self._check(web, "soundOn"+suffix, text)
+        web.addWidget(label("在 DSH 设置页的“声音”中可试听进程提示音。", "meta", True))
+        for item in (self.cb_enabled, self.cb_sound, self.cb_web):
+            item.toggled.connect(self._dependencies)
 
-            sl = QSlider(Qt.Orientation.Horizontal)
-            sl.setRange(0, 100)
-            sl.setSingleStep(5)
-            sl.setValue(int(round(float(getattr(cfg, vol_key, 1.0) or 0.0) * 100)))
-            sl.setFixedWidth(110)
-            sl.setToolTip("这个音效自己的音量（在总音量基础上再乘）")
-            self._snd_vol[kind] = sl
-            grid.addWidget(sl, row, 3)
+    def _dependencies(self):
+        desktop = self.cb_enabled.isChecked()
+        enabled = desktop and self.cb_sound.isChecked()
+        for obj in (self.cb_lamp, self.cb_progress, self.cb_bubble, self.sp_size, self.sl_size, self.cb_sound):
+            obj.setEnabled(desktop)
+        for item in (*self._snd_check.values(), *self._snd_vol.values(), *self._sound_tools):
+            item.setEnabled(enabled)
+        for _, _, suffix in SOUND_ROWS:
+            self._checks["soundOn"+suffix].setEnabled(self.cb_web.isChecked())
 
-            lb = QLabel("%d%%" % sl.value())
-            lb.setMinimumWidth(40)
-            sl.valueChanged.connect(lambda v, l=lb: l.setText("%d%%" % v))
-            grid.addWidget(lb, row, 4)
-
-            btn_reset = QPushButton("默认")
-            btn_reset.setFixedWidth(52)
-            btn_reset.setToolTip("恢复内置音效")
-            btn_reset.clicked.connect(lambda _=False, k=kind: self._reset_sound(k))
-            grid.addWidget(btn_reset, row, 5)
-
-            btn_play = QPushButton("试听")
-            btn_play.setFixedWidth(56)
-            btn_play.clicked.connect(lambda _=False, k=kind: self._preview(k))
-            grid.addWidget(btn_play, row, 6)
-        v2.addLayout(grid)
-
-        self.lb_snd_hint = QLabel("自定义音频会转成 WAV 并把响度对齐到内置音效（-19.5 LUFS）")
-        self.lb_snd_hint.setStyleSheet("color: #888; font-size: 11px;")
-        v2.addWidget(self.lb_snd_hint)
-        root.addWidget(gb_sound)
-
-        # ── 状态预览（2026-11-05 主人要求）──
-        # 用和桌面球完全同一套绘制代码渲染，所见即所得；
-        # 可以手动切状态、模拟进度、一键走完一轮任务看动画。
-        #
-        # 2026-11-15 修 BUG：预览尺寸原本跟着「悬浮球大小」联动，
-        # 拖尺寸滑块时预览变大会把整个设置窗口撑大、控件全部位移，看着像跳变。
-        # 现在预览固定成一个尺寸，只表达「状态与动画」，不表示实际球径。
-        gb_prev = QGroupBox("状态预览（模拟 harness 工作状态）")
-        v_prev = QVBoxLayout(gb_prev)
+    def _preview_page(self):
+        box = self._card(2, "状态预览", "preview")
         self.preview = PreviewPanel(ball_size=PREVIEW_BALL_SIZE)
-        self.preview.view.set_show_glow(bool(cfg.show_lamp))
-        self.preview.view.set_show_progress(bool(cfg.show_progress))
-        v_prev.addWidget(self.preview)
-        root.addWidget(gb_prev)
-
-        # 预览建好之后再绑定开关联动（之前那几个控件先建、后连，顺序不能反）
+        box.addWidget(self.preview)
         self.cb_lamp.toggled.connect(self.preview.view.set_show_glow)
         self.cb_progress.toggled.connect(self.preview.view.set_show_progress)
 
-        # ── 调试 ──
-        gb_dbg = QGroupBox("连接（调试）")
-        f3 = QFormLayout(gb_dbg)
-        self.lb_port = QLabel("-")
-        self.lb_state = QLabel("-")
-        self.lb_online = QLabel("-")
-        f3.addRow("DSH 端口", self.lb_port)
-        f3.addRow("当前状态", self.lb_state)
-        f3.addRow("连接", self.lb_online)
-        root.addWidget(gb_dbg)
+    def _advanced(self):
+        box = self._card(3, "会话与日志", "advanced")
+        self.cb_subagents = self._check(box, "includeSubagents", "进度计入子代理")
+        self.cb_debuglog = self._check(box, "debugLog", "记录调试日志")
+        info = self._card(3, "连接与诊断", "activity")
+        self.lb_port, self.lb_state = label(""), label("")
+        self._debug = {}
+        for key, text in (("port", "DSH 端口"), ("state", "当前状态"), ("soundSeq", "声音序号"),
+                          ("progress", "进度"), ("snapshot", "快照"), ("events", "最近事件"), ("log", "宿主日志")):
+            value = {"port": self.lb_port, "state": self.lb_state}.get(key) or label("", "detail", True)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self._debug[key] = value
+            if key in ("events", "log", "snapshot"):
+                info.addWidget(label(text, "meta"))
+                info.addWidget(value)
+            else:
+                info.addLayout(row(label(text, "meta"), None, value))
 
-        # ── 按钮 ──
-        row_btn = QHBoxLayout()
-        # 版本号：取插件 package.json，和网页端显示的是同一个数
-        lb_ver = QLabel("版本 v%s" % self._version)
-        lb_ver.setStyleSheet("color: #888; font-size: 11px;")
-        row_btn.addWidget(lb_ver)
-        row_btn.addStretch(1)
-        btn_cancel = QPushButton("取消")
-        btn_cancel.clicked.connect(self.reject)
-        btn_ok = QPushButton("保存")
-        btn_ok.setDefault(True)
-        btn_ok.clicked.connect(self._save)
-        row_btn.addWidget(btn_cancel)
-        row_btn.addWidget(btn_ok)
+    def _mode(self):
+        return next((key for key, b in self.modes.items() if b.isChecked()), "system")
 
-        # 内容装进滚动区，按钮固定在底部（滚动时不动）
-        scroll.setWidget(content)
-        outer.addWidget(scroll, 1)
-        outer.addLayout(row_btn)
-        self._scroll = scroll
-        self._content = content
+    def _theme(self, *_):
+        mode = self._mode()
+        system_dark = QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
+        c = self.colors = DARK if mode == "dark" or (mode == "system" and system_dark) else LIGHT
+        self.setStyleSheet("""
+            QDialog#pearlSettings, QScrollArea, QWidget#canvas { background: %(canvas)s; }
+            QWidget { color: %(ink)s; font-family: "Microsoft YaHei UI"; font-size: 16px; }
+            QFrame#surface { background: %(card)s; border-radius: 24px; }
+            QLabel { background: transparent; }
+            QLabel#title { font-size: 28px; font-weight: 600; }
+            QLabel#heading { font-size: 20px; font-weight: 600; }
+            QLabel#meta, QLabel#value { color: %(muted)s; font-size: 14px; }
+            QSpinBox, QLabel#value { font-family: "Segoe UI"; }
+            QLabel#detail { font-size: 14px; }
+            QPushButton { font-weight: 500; }
+            QSpinBox, QComboBox {
+                background: %(canvas)s; padding: 0 12px; min-height: 40px;
+                border: 4px solid transparent; border-radius: 16px;
+            }
+            QSpinBox QLineEdit { background: transparent; color: %(ink)s; }
+            QComboBox QAbstractItemView {
+                background: %(card)s; color: %(ink)s; selection-background-color: #6366f1;
+                selection-color: white; padding: 8px; border: none;
+            }
+            QSpinBox:focus, QComboBox:focus { border-color: rgba(99,102,241,52); background: %(card)s; }
+            QSlider { border: 3px solid transparent; border-radius: 16px; padding: 0 4px; }
+            QSlider:focus { border-color: rgba(99,102,241,80); }
+            QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: %(track)s; }
+            QSlider::sub-page:horizontal { background: #6366f1; border-radius: 3px; }
+            QSlider::handle:horizontal {
+                width: 16px; margin: -7px 0; border-radius: 10px;
+                background: white; border: 2px solid #818cf8;
+            }
+            QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled {
+                background: %(track)s; border-color: %(track)s;
+            }
+            QSpinBox:disabled, QLabel:disabled { color: %(muted)s; }
+            QScrollBar:vertical { width: 8px; background: transparent; }
+            QScrollBar::handle:vertical { background: %(track)s; min-height: 32px; border-radius: 4px; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+        """ % c)
+        for group in self._cards:
+            for card in group:
+                card.lift(card.motion.currentValue())
+        self.update()
 
-        self._refresh_debug()
-        self._place()
+    def _load(self, values):
+        self.lb_snd_hint.setText("自定义音频将转为 WAV，响度统一为 −19.5 LUFS。")
+        for key, cb in self._checks.items():
+            cb.setChecked(values[key])
+        for key, sl in self._sliders.items():
+            sl.setValue(values[key] if key == "petSize" else round(values[key] * 100))
+        for kind, _, suffix in SOUND_ROWS:
+            path = values["petSound"+suffix+"File"]
+            self._snd_file[kind] = path
+            self._snd_name[kind].setText(self._file_label(path))
+            self._snd_name[kind].setToolTip(path or "内置音效")
+        self.preview.view.set_show_glow(self.cb_lamp.isChecked())
+        self.preview.view.set_show_progress(self.cb_progress.isChecked())
+        self._dependencies()
+        self.modes[values["settingsTheme"]].setChecked(True)
+        self._theme()
 
-    def _place(self) -> None:
-        """给个合理的初始尺寸，同时兜住上下限。
+    def _draft(self):
+        vals = {key: cb.isChecked() for key, cb in self._checks.items()}
+        for key, sl in self._sliders.items():
+            vals[key] = sl.value() if key == "petSize" else sl.value()/100
+        for kind, _, suffix in SOUND_ROWS:
+            vals["petSound"+suffix+"File"] = self._snd_file[kind]
+        vals["settingsTheme"] = self._mode()
+        return vals
 
-        2026-11-16 主人反馈：窗口拉到很长时不让调、宽度一缩就挤压。
-        这里明确三件事：
-          · 初始高度按内容算（内容 803 + 底部按钮 ≈ 883），
-            但不超过「屏幕可用高度 - 80」，也不超过 900；
-          · 最小高度 380（再矮就交给滚动条；不许无限矮）；
-          · 最小宽度由内容自己算（音效那一行 6 个控件），
-            所以宽度不会被挤成一条缝，横向也不出滚动条。
-        """
-        try:
-            scr = QGuiApplication.primaryScreen()
-            avail = scr.availableGeometry() if scr else None
-        except Exception:
-            avail = None
-        hint = self._content.sizeHint()
-        min_w = max(430, min(760, hint.width() + 40))
-        # 默认高度：优先一屏显示完整内容（内容实测 803 + 底部按钮 ≈ 883）；
-        # 但最多 900，别搞成整块屏。放不下才出滚动条（主人要的滑块）。
-        need_h = hint.height() + 80
-        avail_h = int(avail.height() - 80) if avail else 900
-        self.setMinimumSize(min_w, 380)
-        self.resize(min_w, max(420, min(need_h, avail_h, 900)))
+    def sync_config(self):
+        # Keep in-progress edits. Pull only untouched fields from the other view.
+        fresh = self.cfg.remote_patch()
+        changes = {k: v for k, v in self._draft().items() if v != self._baseline[k]}
+        self._baseline = fresh
+        self._load({**fresh, **changes})
 
-    # ── 音效：显示 / 选文件 / 恢复内置 / 试听 ──
+    def _refresh_debug(self):
+        client = self.client
+        online = bool(getattr(client, "online", False))
+        self.lb_online.setTextFormat(Qt.TextFormat.RichText)
+        self.lb_online.setText('<span style="color:%s">●</span>  %s' %
+                               (("#10b981", "已连接") if online else ("#f59e0b", "未连接")))
+        self.lb_port.setText(str(getattr(client, "port", "—")))
+        state = getattr(client, "state", "DISCONNECTED") if online else "DISCONNECTED"
+        self.lb_state.setText(STATE_LABEL.get(state, state))
+        if self._page != 3:
+            return
+        data = getattr(client, "latest", {}) or {}
+        snap = data.get("snapshot") or {}
+        prog = snap.get("progress") or {}
+        self._debug["soundSeq"].setText(str(data.get("soundSeq", 0)))
+        count = f"{prog.get('completed', 0)}/{prog.get('total', 0)}" if prog else "—"
+        self._debug["progress"].setText(count + (" · " + str(prog["current"]) if prog.get("current") else ""))
+        self._debug["snapshot"].setText(" · ".join(str(snap[k]) for k in ("title", "detail", "phase") if snap.get(k)) or "—")
+        events = (data.get("events") or [])[:10]
+        self._debug["events"].setText("\n".join(" · ".join(str(e[k]) for k in ("title", "detail") if e.get(k))
+                                                   or str(e.get("kind", "")) for e in events) or "暂无事件")
+        self._debug["log"].setText("\n".join((data.get("log") or [])[-12:]) or "暂无日志")
+
+    def _save(self):
+        self.sp_size.interpretText()
+        self.cfg.apply_remote(self._draft())
+        self.cfg.save(config_path())
+        self.accept()
+
     @staticmethod
     def _file_label(path: str) -> str:
         if not path:
@@ -335,43 +441,4 @@ class SettingsDialog(QDialog):
             sp.set_kind_volume(kind, self._snd_vol[kind].value() / 100.0)
             sp.play(kind, force=True)
         except Exception:
-            pass
-
-    def _on_size_preview(self, value: int) -> None:
-        """（已停用）球径不再联动预览。
-
-        2026-11-15：主人要求预览不跟随「悬浮球大小」。
-        保留这个方法只为兼容旧调用点，实际是空操作。
-        """
-        return
-
-    def _refresh_debug(self) -> None:
-        try:
-            self.lb_port.setText(str(getattr(self.client, "port", "-")))
-            state = self.client.state
-            self.lb_state.setText(STATE_LABEL.get(state, state))
-            self.lb_online.setText("已连接" if self.client.online else "未连接（正在自动查找 DSH）")
-        except Exception:
-            pass
-
-    def _save(self) -> None:
-        c = self.cfg
-        # 基本（与网页端同名项）
-        c.enabled = self.cb_enabled.isChecked()
-        c.include_subagents = self.cb_subagents.isChecked()
-        c.debug_log = self.cb_debuglog.isChecked()
-
-        c.show_lamp = self.cb_lamp.isChecked()
-        c.show_progress = self.cb_progress.isChecked()
-        c.show_bubble = self.cb_bubble.isChecked()
-        c.ball_size = int(self.sp_size.value())     # 1px 步长，不再规整偶数
-
-        c.sound_enabled = self.cb_sound.isChecked()
-        c.sound_volume = self.sl_vol.value() / 100.0
-        for kind, _label, on_key, file_key, vol_key in SOUND_ROWS:
-            setattr(c, on_key, self._snd_check[kind].isChecked())
-            setattr(c, file_key, self._snd_file.get(kind, ""))
-            setattr(c, vol_key, self._snd_vol[kind].value() / 100.0)
-
-        c.save(config_path())
-        self.accept()
+            self.lb_snd_hint.setText("无法播放，请检查音频文件。")

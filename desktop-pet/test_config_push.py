@@ -71,7 +71,8 @@ def main() -> int:
     cfg.ball_size = 65
     cfg.show_lamp = False
     p = cfg.remote_patch()
-    want = {"petEnabled", "petSoundEnabled", "petShowLamp", "petShowProgress",
+    want = {"settingsTheme", "enabled", "soundEnabled", "soundOnSuccess", "soundOnError",
+            "soundOnWaiting", "petEnabled", "petSoundEnabled", "petShowLamp", "petShowProgress",
             "petShowBubble", "petSize", "soundVolume",
             "petSoundOnSuccess", "petSoundOnError", "petSoundOnWaiting",
             "petSoundSuccessVolume", "petSoundErrorVolume", "petSoundWaitingVolume",

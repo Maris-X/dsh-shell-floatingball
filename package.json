@@ -1,6 +1,6 @@
 {
   "name": "dsh-shell-floatingball",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": false,
   "description": "珍珠贝悬浮球：在 Windows 桌面显示 DSH 会话状态、任务进度与中文提示，通过受保护的本地接口同步设置。",
   "keywords": [
@@ -32,7 +32,13 @@
     "README.md",
     "INSTALL.md",
     "LICENSE",
-    "icon.svg"
+    "icon.svg",
+    "desktop-pet/anim/hd/105/white_normal/00.png",
+    "desktop-pet/anim/hd/105/blue_normal/24.png",
+    "desktop-pet/anim/hd/105/green_normal/24.png",
+    "desktop-pet/anim/hd/105/red_normal/24.png",
+    "desktop-pet/anim/hd/105/orange_normal/24.png",
+    "desktop-pet/anim/hd/105/white_normal/24.png"
   ],
   "license": "BSD-3-Clause",
   "engines": {
