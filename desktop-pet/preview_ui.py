@@ -184,6 +184,18 @@ class ShellPreview(QWidget):
             )
 
 
+class PreviewSelect(QComboBox):
+    """Use a small theme-aware chevron while retaining native selection and keyboard handling."""
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(self.palette().text().color(), 1.4, Qt.PenStyle.SolidLine,
+                            Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        x, y = self.width() - 16, self.height() / 2
+        painter.drawPolyline([QPointF(x-4, y-2), QPointF(x, y+2), QPointF(x+4, y-2)])
+
+
 class PreviewPanel(QWidget):
     """状态预览 + 控制按钮。"""
 
@@ -191,7 +203,7 @@ class PreviewPanel(QWidget):
         super().__init__(parent)
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(24)
+        root.setSpacing(12)
 
         self.view = ShellPreview(ball_size)
         holder = QHBoxLayout()
@@ -203,7 +215,7 @@ class PreviewPanel(QWidget):
         # 状态选择
         row1 = QHBoxLayout()
         row1.addWidget(QLabel("模拟状态"))
-        self.cb_state = QComboBox()
+        self.cb_state = PreviewSelect()
         self.cb_state.setAccessibleName("模拟状态")
         for s in ShellPreview.STATES:
             self.cb_state.addItem(STATE_LABEL.get(s, s), s)
@@ -214,7 +226,7 @@ class PreviewPanel(QWidget):
         # 进度模拟
         row2 = QHBoxLayout()
         row2.addWidget(QLabel("模拟进度"))
-        self.cb_progress = QComboBox()
+        self.cb_progress = PreviewSelect()
         self.cb_progress.setAccessibleName("模拟进度")
         for label, val in (("无进度", None), ("1/5", (1, 5)), ("2/5", (2, 5)),
                            ("3/5", (3, 5)), ("4/5", (4, 5)), ("5/5", (5, 5))):

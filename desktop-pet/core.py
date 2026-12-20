@@ -189,7 +189,8 @@ class ShellState:
 class PetConfig:
     enabled: bool = True  # petEnabled，仅控制桌面进程
     settings_theme: str = "system"
-    plugin_enabled: bool = True
+    settings_font_size: int = 13
+    plugin_enabled: bool = True  # 兼容旧配置名，对应宿主 enabled，仅控制提示音
     web_sound: bool = True
     web_success: bool = True
     web_error: bool = True
@@ -249,6 +250,9 @@ class PetConfig:
         if not isinstance(remote, dict):
             return False
         before = self.remote_patch()
+        size = remote.get("settingsFontSize")
+        if type(size) is int and 11 <= size <= 18:
+            self.settings_font_size = size
         theme = remote.get("settingsTheme")
         if theme in ("system", "light", "dark"):
             self.settings_theme = theme
@@ -305,6 +309,7 @@ class PetConfig:
     def remote_patch(self) -> dict:
         """所有可在两端编辑的设置。位置和窗口数据仅限本机。"""
         return {
+            "settingsFontSize": self.settings_font_size if type(self.settings_font_size) is int and 11 <= self.settings_font_size <= 18 else 13,
             "settingsTheme": self.settings_theme if self.settings_theme in ("system", "light", "dark") else "system",
             "enabled": bool(self.plugin_enabled),
             "soundEnabled": bool(self.web_sound),

@@ -54,6 +54,12 @@ def main() -> int:
     check("横向滚动条常关",
           dlg._scroll.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
+    check("紧凑窗口默认宽度", dlg.width() <= 520)
+    dlg.resize(512, 626)
+    app.processEvents()
+    check("常规设置整页可见", dlg._scroll.verticalScrollBar().maximum() == 0)
+    for mode in dlg.modes.values():
+        check(mode.text() + "保留图标与文字空间", mode.width() >= mode.fontMetrics().horizontalAdvance(mode.text()) + 30)
     print("── 2) 高度 ──")
     dlg.resize(560, 900)
     app.processEvents()

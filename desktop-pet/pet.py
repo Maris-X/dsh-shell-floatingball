@@ -40,7 +40,6 @@ from core import (
     RING_GAP_RATIO,
     RING_WIDTH_RATIO,
     SOUND_FOR_STATE,
-    STATE_LABEL,
     PetConfig,
     ShellState,
     StateClient,
@@ -219,6 +218,7 @@ class WhaleBall(QWidget):
         self._settings_dlg = None
 
         self._restore_position()
+        self._menu = self._build_menu()
         self._setup_tray()
         self._watch_screens()
 
@@ -247,15 +247,7 @@ class WhaleBall(QWidget):
             self.render(pix)
             self._tray = QSystemTrayIcon(QIcon(pix), self)
             self._tray.setToolTip("DSH 珍珠贝悬浮球")
-            tray_menu = QMenu()
-            show_act = tray_menu.addAction("显示 / 隐藏悬浮球")
-            show_act.triggered.connect(self.toggle_visibility)
-            cfg_act = tray_menu.addAction("设置…")
-            cfg_act.triggered.connect(self._open_settings)
-            tray_menu.addSeparator()
-            quit_act = tray_menu.addAction("退出")
-            quit_act.triggered.connect(self._quit_app)
-            self._tray.setContextMenu(tray_menu)
+            self._tray.setContextMenu(self._menu)
             self._tray.activated.connect(self._on_tray_activated)
             self._tray.show()
         except Exception as e:
@@ -467,21 +459,24 @@ class WhaleBall(QWidget):
             self._seen_sound_seq = seq
             return
         if seq <= self._seen_sound_seq:
+            self._seen_sound_seq = seq
             return
         self._seen_sound_seq = seq
         # 取最新一条事件决定音色
         events = self.client.latest.get("events") or []
         kind = ""
+        silent = False
         if isinstance(events, list) and events:
             newest = events[0]
             if isinstance(newest, dict):
+                silent = newest.get("sound") is False
                 kind = str(newest.get("sound") or newest.get("kind") or "")
         if not kind:
             kind = SOUND_FOR_STATE.get(self.client.state, "")
         self._sync_sound_config()
-        if kind:
+        if not silent and self._sound.enabled and getattr(self.cfg, "sound_on_" + kind, False):
             self._sound.play(kind)
-        # 顺带弹气泡
+        # 静音仍展示任务气泡
         self.show_bubble()
 
     def _sync_sound_config(self) -> None:
@@ -491,7 +486,7 @@ class WhaleBall(QWidget):
         所以每次播之前都同步一遍（成本就是几个字段赋值）。
         """
         sp = self._sound
-        sp.enabled = bool(self.cfg.sound_enabled)
+        sp.enabled = bool(self.cfg.plugin_enabled and self.cfg.sound_enabled)
         sp.volume = float(self.cfg.sound_volume)
         for kind, file_key, vol_key in (
             ("success", "sound_success_file", "sound_success_volume"),
@@ -740,85 +735,48 @@ class WhaleBall(QWidget):
             ]
         )
 
-    def _show_menu(self, global_pos: QPoint) -> None:
-        """右键菜单：状态信息 + 常用开关 + 设置 + 退出。"""
-        state = self.client.state
+    def _build_menu(self) -> QMenu:
+        # Windows 托盘与球体共用同一份动作和主题。
         menu = QMenu(self)
-        title = STATE_LABEL.get(state, state)
-        prog = self.client.progress
-        if prog:
-            title += f"  {prog[0]}/{prog[1]}"
-        act = menu.addAction(f"状态：{title}")
-        act.setEnabled(False)
-        conv = self.client.bubble_title()
-        if conv:
-            t = menu.addAction(conv)
-            t.setEnabled(False)
-        menu.addSeparator()
+        menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        menu.setMinimumWidth(118)
+        for title, callback in (("设置", self._open_settings), ("隐藏", self.toggle_visibility),
+                                ("重启", self._restart_app), ("退出", self._quit_app)):
+            menu.addAction(title).triggered.connect(callback)
+        menu.aboutToShow.connect(self._prepare_menu)
+        return menu
 
-        settings_act = menu.addAction("设置…")
+    def _prepare_menu(self) -> None:
+        from soft_ui import DARK, LIGHT, draw_icon
 
-        # ── 开关区 ──
-        # 注：2026-11-05 起球体改成珍珠蚌，左上角那颗指示灯已经去掉，
-        # 原来的「显示状态指示灯」实际控制的是**球外那圈状态色光晕**，
-        # 所以菜单文案跟着改准，配置键仍沿用 show_lamp（保持向后兼容）。
-        lamp_act = menu.addAction("显示状态光晕")
-        lamp_act.setCheckable(True)
-        lamp_act.setChecked(bool(self.cfg.show_lamp))
-        prog_act = menu.addAction("显示进度环")
-        prog_act.setCheckable(True)
-        prog_act.setChecked(bool(self.cfg.show_progress))
-        bubble_act = menu.addAction("显示气泡提示")
-        bubble_act.setCheckable(True)
-        bubble_act.setChecked(bool(self.cfg.show_bubble))
-        sound_act = menu.addAction("提示音")
-        sound_act.setCheckable(True)
-        sound_act.setChecked(bool(self.cfg.sound_enabled))
+        system_dark = QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
+        mode = self.cfg.settings_theme
+        colors = DARK if mode == "dark" or (mode == "system" and system_dark) else LIGHT
+        menu = self._menu
+        hidden = not self.isVisible()
+        menu.actions()[1].setText("显示" if hidden else "隐藏")
+        menu.setStyleSheet("""
+            QMenu { background: %(card)s; color: %(ink)s; border: 1px solid %(quiet)s;
+                    border-radius: 10px; padding: 4px; font: 13px "Microsoft YaHei UI"; }
+            QMenu::item { padding: 5px 18px 5px 9px; margin: 1px; border-radius: 6px; }
+            QMenu::item:selected { background: %(well)s; color: %(link)s; }
+            QMenu::icon { margin-left: 6px; }
+        """ % colors)
+        for action, glyph in zip(menu.actions(), ("advanced", "show" if hidden else "hide", "restart", "quit")):
+            pix = QPixmap(30, 30)
+            pix.setDevicePixelRatio(2)
+            pix.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pix)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            draw_icon(painter, glyph, colors["danger" if glyph == "quit" else "icon"], 0, 0, 15)
+            painter.end()
+            action.setIcon(QIcon(pix))
 
-        menu.addSeparator()
-        hide_act = menu.addAction("隐藏悬浮球")
-        restart_act = menu.addAction("重启悬浮球")
-        menu.addSeparator()
-        quit_act = menu.addAction("退出悬浮球")
-
-        chosen = menu.exec(global_pos)
-        if chosen is None:
-            return
-        if chosen is settings_act:
-            self._open_settings()
-            return
-        if chosen is lamp_act:
-            self.cfg.show_lamp = lamp_act.isChecked()
-        elif chosen is prog_act:
-            self.cfg.show_progress = prog_act.isChecked()
-        elif chosen is bubble_act:
-            self.cfg.show_bubble = bubble_act.isChecked()
-        elif chosen is sound_act:
-            self.cfg.sound_enabled = sound_act.isChecked()
-            self._sound.enabled = self.cfg.sound_enabled
-        elif chosen is hide_act:
-            self.hide_to_tray()
-            return
-        elif chosen is restart_act:
-            self._restart_app()
-            return
-        elif chosen is quit_act:
-            self._quit_app()
-            return
-        self.cfg.save(config_path())
-        self.update()
-        # 右键菜单改的开关也算本机改动，同样回写插件
-        self._push_config(fresh=True)
+    def _show_menu(self, global_pos: QPoint) -> None:
+        self._menu.popup(global_pos)
 
     def _open_settings(self) -> None:
-        """打开设置窗口（延迟到当前菜单的模态循环完全退出后）。
-
-        坑（2026-10-17 实测）：在 `QMenu.exec()` 刚返回的那一刻直接开
-        `QDialog.exec()`，第二个模态循环会接在第一个的尾巴上；在无边框 +
-        置顶 + Tool 窗口上，Qt 会把弹窗的鼠标抓取留在菜单上，
-        表现就是「点了设置没反应，整个球卡死」。
-        所以这里先单次定时器排到下一轮事件循环，再开窗。
-        """
+        """等菜单释放鼠标抓取再打开非模态窗口。"""
         QTimer.singleShot(0, self._open_settings_now)
 
     def _open_settings_now(self) -> None:
@@ -833,6 +791,8 @@ class WhaleBall(QWidget):
                 _force_show(self._settings_dlg)
                 return
             dlg = SettingsDialog(self.cfg, self.client, None)
+            if self._tray is not None:
+                dlg.setWindowIcon(self._tray.icon())
             dlg.setModal(False)
             dlg.accepted.connect(self._apply_config)
             dlg.finished.connect(self._on_settings_closed)
@@ -930,6 +890,12 @@ def main() -> int:
         return 0
 
     cfg = PetConfig.load(config_path())
+    # 宿主关闭球时可能在 PATCH 回执到达前终止进程。再次由宿主启动即表示已重新启用，
+    # 不要把上次关闭时遗留的整份配置回写，覆盖此后在 DSH 中做的修改。
+    if os.environ.get("DSH_PET_KEY") and not cfg.enabled:
+        cfg.enabled = True
+        cfg.push_pending = False
+        cfg.save(config_path())
     client = StateClient(cfg.port or DEFAULT_PORT)
     client.start()
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QGuiApplication, QFont, QFontDatabase
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QButtonGroup, QDialog, QFileDialog, QFrame,
@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 
 from core import STATE_LABEL, PetConfig, app_version, config_path
 from preview_ui import PreviewPanel
-from soft_ui import Card, SoftButton, Switch, LIGHT, DARK
+from soft_ui import Card, SoftButton, Switch, LIGHT, DARK, reduced_motion
 
 SOUND_ROWS = (
     ("success", "任务完成", "Success"),
@@ -30,7 +30,7 @@ def label(text, name="", wrap=False):
     return item
 
 
-def row(*items, gap=16):
+def row(*items, gap=10):
     box = QHBoxLayout()
     box.setSpacing(gap)
     for item in items:
@@ -59,6 +59,38 @@ class PixelBox(QSpinBox):
             self.lineEdit().setGeometry(self.rect().adjusted(6, 4, -6, -4))
 
 
+class SettingsScroll(QScrollArea):
+    """Interpolate mouse wheel notches. Trackpads already deliver smooth pixel deltas."""
+    def __init__(self):
+        super().__init__()
+        bar = self.verticalScrollBar()
+        self.motion = QPropertyAnimation(bar, b"value", self)
+        self.motion.setDuration(155)
+        self.motion.setEasingCurve(QEasingCurve.Type.OutCubic)
+        bar.sliderPressed.connect(self.motion.stop)
+
+    def wheelEvent(self, event):
+        bar = self.verticalScrollBar()
+        dy = event.angleDelta().y()
+        if event.pixelDelta().y() or not dy or reduced_motion() or event.modifiers():
+            self.motion.stop()
+            return super().wheelEvent(event)
+        start = bar.value()
+        base = start
+        if self.motion.state() == QPropertyAnimation.State.Running:
+            pending = self.motion.endValue()
+            if (pending - start) * dy < 0:
+                base = pending
+        self.motion.stop()
+        distance = max(1, QGuiApplication.styleHints().wheelScrollLines()) * self.fontMetrics().height()
+        target = min(bar.maximum(), max(0, base - round(distance * dy / 120)))
+        if target != start:
+            self.motion.setStartValue(start)
+            self.motion.setEndValue(target)
+            self.motion.start()
+        event.accept()
+
+
 class SettingsDialog(QDialog):
     def __init__(self, cfg: PetConfig, client, parent: QWidget | None = None):
         super().__init__(parent)
@@ -69,7 +101,7 @@ class SettingsDialog(QDialog):
         self.colors = LIGHT
         self.setObjectName("pearlSettings")
         font = QFont([name for name in ("Inter", "Microsoft YaHei UI", "Segoe UI") if name in QFontDatabase.families()] or ["sans-serif"])
-        font.setPixelSize(16)
+        font.setPixelSize(13)
         self.setFont(font)
         self._snd_check, self._snd_file, self._snd_name = {}, {}, {}
         self._snd_vol, self._snd_vol_label = {}, {}
@@ -79,16 +111,16 @@ class SettingsDialog(QDialog):
         self._baseline = cfg.remote_patch()
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 24, 0, 20)
+        layout.setContentsMargins(0, 15, 0, 12)
         layout.setSpacing(0)
         self.lb_online = label("", "meta")
         head = row(label("珍珠贝悬浮球", "title"), label("v" + self._version, "meta"),
-                   None, self.lb_online, gap=12)
-        head.setContentsMargins(32, 0, 32, 16)
+                   None, self.lb_online, gap=9)
+        head.setContentsMargins(20, 0, 20, 10)
         layout.addLayout(head)
         self.tabs = QButtonGroup(self)
-        nav = row(gap=8)
-        nav.setContentsMargins(24, 0, 24, 0)
+        nav = row(gap=4)
+        nav.setContentsMargins(14, 0, 14, 8)
         for index, text in enumerate(("外观", "声音", "状态预览", "高级")):
             b = SoftButton(text, elevated=True)
             b.setCheckable(True)
@@ -97,15 +129,15 @@ class SettingsDialog(QDialog):
         self.tabs.idClicked.connect(self._select_page)
         layout.addLayout(nav)
 
-        self._scroll = QScrollArea()
+        self._scroll = SettingsScroll()
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._scroll.setWidgetResizable(True)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._content = QWidget()
         self._content.setObjectName("canvas")
         self._body = QVBoxLayout(self._content)
-        self._body.setContentsMargins(24, 16, 24, 28)
-        self._body.setSpacing(16)  # each card reserves another 8 px for hover
+        self._body.setContentsMargins(16, 6, 16, 8)
+        self._body.setSpacing(12)
         self._appearance()
         self._sounds()
         self._preview_page()
@@ -119,9 +151,9 @@ class SettingsDialog(QDialog):
         save = button("保存", self._save, primary=True, elevated=True)
         save.setDefault(True)
         for item in (reset, cancel, save):
-            item.setFixedWidth(104)
-        footer = row(reset, None, cancel, save, gap=12)
-        footer.setContentsMargins(24, 4, 24, 0)
+            item.setFixedWidth(78)
+        footer = row(reset, None, cancel, save, gap=5)
+        footer.setContentsMargins(14, 8, 14, 0)
         layout.addLayout(footer)
         self._select_page(0)
         self._load(self._baseline)
@@ -135,7 +167,7 @@ class SettingsDialog(QDialog):
         self.finished.connect(self.preview._walk_timer.stop)
         self.setMinimumSize(464, 380)
         geo = self.screen().availableGeometry()
-        self.resize(min(680, geo.width()-48), min(960, geo.height()-72))
+        self.resize(min(512, geo.width()-48), min(626, geo.height()-72))
 
     def _card(self, page, title, icon):
         card = Card(title, icon)
@@ -150,6 +182,7 @@ class SettingsDialog(QDialog):
         for page, cards in enumerate(self._cards):
             for card in cards:
                 card.setVisible(page == index)
+        self._scroll.motion.stop()
         self._scroll.verticalScrollBar().setValue(0)
         if index == 2:
             self.preview.view._anim.start()
@@ -166,13 +199,14 @@ class SettingsDialog(QDialog):
     def _slider(self, box, key, text, *, size=False):
         slider = QSlider(Qt.Orientation.Horizontal)
         slider.setRange(*((28, 256) if size else (0, 100)))
-        slider.setSingleStep(1 if size else 5)
+        slider.setSingleStep(1)
+        slider.setPageStep(1)
         slider.setAccessibleName(text)
-        slider.setMinimumHeight(32)
+        slider.setMinimumHeight(28)
         slider.setCursor(Qt.CursorShape.PointingHandCursor)
         self._sliders[key] = slider
         name = label(text)
-        name.setMinimumWidth(110)
+        name.setMinimumWidth(96)
         name.setMaximumWidth(200)
         name.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         if size:
@@ -182,12 +216,12 @@ class SettingsDialog(QDialog):
             value.setSuffix(" px")
             value.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
             value.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            value.setFixedSize(96, 48)
+            value.setFixedSize(74, 32)
             value.valueChanged.connect(slider.setValue)
             slider.valueChanged.connect(value.setValue)
         else:
             value = label("0%", "value")
-            value.setMinimumWidth(56)
+            value.setMinimumWidth(44)
             value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             slider.valueChanged.connect(lambda v: value.setText(f"{v}%"))
         controls = row(name, slider, value)
@@ -200,7 +234,7 @@ class SettingsDialog(QDialog):
         theme = self._card(0, "界面主题", "palette")
         self.modes = {}
         self.themes = QButtonGroup(self)
-        choices = row(gap=8)
+        choices = row(gap=4)
         for key, text in (("system", "跟随系统"), ("light", "浅色"), ("dark", "深色")):
             b = SoftButton(text, icon=key)
             b.setCheckable(True)
@@ -208,23 +242,38 @@ class SettingsDialog(QDialog):
             self.modes[key] = b
             choices.addWidget(b, 1)
         theme.addLayout(choices)
+        self.font_size = QSlider(Qt.Orientation.Horizontal)
+        self.font_size.setRange(11, 18)
+        self.font_size.setPageStep(1)
+        self.font_size.setAccessibleName("设置字体大小")
+        self.font_size.setMinimumHeight(28)
+        self.font_size.setValue(13)
+        self.font_value = label("13 px", "value")
+        self.font_value.setMinimumWidth(50)
+        self.font_value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        theme.addLayout(row(label("设置字体大小"), self.font_size, self.font_value))
+        self.font_size.valueChanged.connect(self._theme)
         self.themes.buttonClicked.connect(self._theme)
 
-        display = self._card(0, "悬浮球显示", "shell")
-        self.cb_global = self._check(display, "enabled", "启用悬浮球")
-        self.cb_enabled = self._check(display, "petEnabled", "启用桌面悬浮球")
+        display = self._card(0, "常规设置", "shell")
+        self.cb_global = self._check(display, "enabled", "启用提示音")
+        self.cb_enabled = self._check(display, "petEnabled", "启用悬浮球")
         self.sl_size, _ = self._slider(display, "petSize", "悬浮球大小", size=True)
         self.cb_lamp = self._check(display, "petShowLamp", "显示状态光晕")
         self.cb_progress = self._check(display, "petShowProgress", "显示进度环")
         self.cb_bubble = self._check(display, "petShowBubble", "显示气泡提示")
 
     def _sounds(self):
-        box = self._card(1, "桌面提示音", "sound")
+        box = self._card(1, "音效与音量", "sound")
         self.sl_vol, self.lb_vol = self._slider(box, "soundVolume", "总音量")
-        box.addWidget(label("总音量同时影响桌面提示音和进程提示音。", "meta", True))
-        self.cb_sound = self._check(box, "petSoundEnabled", "播放状态提示音")
+        box.addWidget(label("桌面和 DSH 共用音效文件、总音量和分项音量。关闭悬浮球后，DSH 仍可播放进程提示音。", "meta", True))
+        self.cb_sound = self._check(box, "petSoundEnabled", "启用桌面提示音")
         self._sound_tools = []
         for kind, text, suffix in SOUND_ROWS:
+            divider = QFrame()
+            divider.setObjectName("divider")
+            divider.setFixedHeight(1)
+            box.addWidget(divider)
             self._snd_check[kind] = self._check(box, "petSoundOn"+suffix, text)
             self._snd_vol[kind], self._snd_vol_label[kind] = self._slider(
                 box, "petSound"+suffix+"Volume", text+"音量")
@@ -235,7 +284,7 @@ class SettingsDialog(QDialog):
                      button("默认", lambda _=False, k=kind: self._reset_sound(k)),
                      button("试听", lambda _=False, k=kind: self._preview(k))]
             for item in tools:
-                item.setFixedWidth(76)
+                item.setFixedWidth(64)
                 item.setAccessibleName(text + item.text())
             self._sound_tools.extend(tools)
             controls = row(name, *tools, gap=8)
@@ -247,19 +296,24 @@ class SettingsDialog(QDialog):
         self.cb_web = self._check(web, "soundEnabled", "启用进程提示音")
         for _, text, suffix in SOUND_ROWS:
             self._check(web, "soundOn"+suffix, text)
-        web.addWidget(label("在 DSH 设置页的“声音”中可试听进程提示音。", "meta", True))
-        for item in (self.cb_enabled, self.cb_sound, self.cb_web):
+        web.addWidget(label("进程提示音与上方试听使用相同的音频。", "meta", True))
+        for item in (self.cb_global, self.cb_enabled, self.cb_sound, self.cb_web):
             item.toggled.connect(self._dependencies)
 
     def _dependencies(self):
         desktop = self.cb_enabled.isChecked()
-        enabled = desktop and self.cb_sound.isChecked()
-        for obj in (self.cb_lamp, self.cb_progress, self.cb_bubble, self.sp_size, self.sl_size, self.cb_sound):
+        audio = self.cb_global.isChecked()
+        self.sl_vol.setEnabled(audio)
+        self.cb_web.setEnabled(audio)
+        self.cb_sound.setEnabled(audio and desktop)
+        for obj in (self.cb_lamp, self.cb_progress, self.cb_bubble, self.sp_size, self.sl_size):
             obj.setEnabled(desktop)
-        for item in (*self._snd_check.values(), *self._snd_vol.values(), *self._sound_tools):
-            item.setEnabled(enabled)
+        for item in self._snd_check.values():
+            item.setEnabled(audio and desktop and self.cb_sound.isChecked())
+        for item in (*self._snd_vol.values(), *self._sound_tools):
+            item.setEnabled(audio)
         for _, _, suffix in SOUND_ROWS:
-            self._checks["soundOn"+suffix].setEnabled(self.cb_web.isChecked())
+            self._checks["soundOn"+suffix].setEnabled(audio and self.cb_web.isChecked())
 
     def _preview_page(self):
         box = self._card(2, "状态预览", "preview")
@@ -293,21 +347,32 @@ class SettingsDialog(QDialog):
         mode = self._mode()
         system_dark = QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
         c = self.colors = DARK if mode == "dark" or (mode == "system" and system_dark) else LIGHT
+        size = self.font_size.value()
+        self.font_value.setText(f"{size} px")
+        if getattr(self, "_applied_theme", None) == (c, size):
+            return
+        self._applied_theme = (c, size)
+        self.sp_size.setFixedWidth(max(74, size * 4 + 16))
+        for item in self._sound_tools:
+            item.setFixedWidth(max(64, size * 3 + 20))
         self.setStyleSheet("""
             QDialog#pearlSettings, QScrollArea, QWidget#canvas { background: %(canvas)s; }
-            QWidget { color: %(ink)s; font-family: "Microsoft YaHei UI"; font-size: 16px; }
-            QFrame#surface { background: %(card)s; border-radius: 24px; }
+            QWidget { color: %(ink)s; font-family: "Microsoft YaHei UI"; font-size: %(body)dpx; }
+            QFrame#surface { background: %(card)s; border-radius: 14px; }
+            QFrame#divider { background: %(quiet)s; }
             QLabel { background: transparent; }
-            QLabel#title { font-size: 28px; font-weight: 600; }
-            QLabel#heading { font-size: 20px; font-weight: 600; }
-            QLabel#meta, QLabel#value { color: %(muted)s; font-size: 14px; }
+            QLabel#title { font-size: %(title)dpx; font-weight: 600; }
+            QLabel#heading { font-size: %(heading)dpx; font-weight: 600; }
+            QLabel#meta, QLabel#value { color: %(muted)s; font-size: %(meta)dpx; }
             QSpinBox, QLabel#value { font-family: "Segoe UI"; }
-            QLabel#detail { font-size: 14px; }
+            QLabel#detail { font-size: %(meta)dpx; }
             QPushButton { font-weight: 500; }
             QSpinBox, QComboBox {
-                background: %(canvas)s; padding: 0 12px; min-height: 40px;
-                border: 4px solid transparent; border-radius: 16px;
+                background: %(canvas)s; padding: 0 7px; min-height: 28px;
+                border: 2px solid transparent; border-radius: 8px;
             }
+            QComboBox::drop-down { width: 24px; border: none; background: transparent; }
+            QComboBox::down-arrow { image: none; border: none; }
             QSpinBox QLineEdit { background: transparent; color: %(ink)s; }
             QComboBox QAbstractItemView {
                 background: %(card)s; color: %(ink)s; selection-background-color: #6366f1;
@@ -316,21 +381,21 @@ class SettingsDialog(QDialog):
             QSpinBox:focus, QComboBox:focus { border-color: rgba(99,102,241,52); background: %(card)s; }
             QSlider { border: 3px solid transparent; border-radius: 16px; padding: 0 4px; }
             QSlider:focus { border-color: rgba(99,102,241,80); }
-            QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: %(track)s; }
+            QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: %(track)s; }
             QSlider::sub-page:horizontal { background: #6366f1; border-radius: 3px; }
             QSlider::handle:horizontal {
-                width: 16px; margin: -7px 0; border-radius: 10px;
+                width: 12px; margin: -6px 0; border-radius: 8px;
                 background: white; border: 2px solid #818cf8;
             }
             QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled {
                 background: %(track)s; border-color: %(track)s;
             }
             QSpinBox:disabled, QLabel:disabled { color: %(muted)s; }
-            QScrollBar:vertical { width: 8px; background: transparent; }
+            QScrollBar:vertical { width: 6px; background: transparent; }
             QScrollBar::handle:vertical { background: %(track)s; min-height: 32px; border-radius: 4px; }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
             QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-        """ % c)
+        """ % dict(c, body=size, title=size+6, heading=size+2, meta=max(11, size-1)))
         for group in self._cards:
             for card in group:
                 card.lift(card.motion.currentValue())
@@ -351,6 +416,7 @@ class SettingsDialog(QDialog):
         self.preview.view.set_show_progress(self.cb_progress.isChecked())
         self._dependencies()
         self.modes[values["settingsTheme"]].setChecked(True)
+        self.font_size.setValue(values["settingsFontSize"])
         self._theme()
 
     def _draft(self):
@@ -360,6 +426,7 @@ class SettingsDialog(QDialog):
         for kind, _, suffix in SOUND_ROWS:
             vals["petSound"+suffix+"File"] = self._snd_file[kind]
         vals["settingsTheme"] = self._mode()
+        vals["settingsFontSize"] = self.font_size.value()
         return vals
 
     def sync_config(self):

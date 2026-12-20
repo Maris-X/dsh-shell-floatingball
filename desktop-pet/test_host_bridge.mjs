@@ -101,6 +101,24 @@ try {
   assert.equal(snapshot.status, 200);
   assert.equal((await snapshot.json()).version, version);
   console.log('PASS authenticated snapshot version', version);
+  for (const kind of ['success','error','waiting']) {
+    const url = config + '?sound=' + kind;
+    assert.equal(await status(url), 401);
+    assert.equal(await status(url, 'GET', headers), 401);
+    assert.equal(await status(url, 'GET', { ...page, origin: 'https://invalid.example' }), 403);
+    const wav = await fetch(url, { headers: page });
+    assert.equal(wav.headers.get('content-type'), 'audio/wav');
+    const source = join(built ? dist : import.meta.dirname, 'sounds', kind + '.wav');
+    assert.deepEqual(Buffer.from(await wav.arrayBuffer()), readFileSync(source));
+  }
+  assert.equal(await status(config + '?sound=unknown', 'GET', page), 400);
+  const levels = {soundVolume: .81, petSoundSuccessVolume: .99, petSoundErrorVolume: .32, petSoundWaitingVolume: .01};
+  assert.equal(await status(config, 'PATCH', page, JSON.stringify(levels)), 200);
+  const savedLevels = await (await fetch(config, { headers: page })).json();
+  for (const [key,value] of Object.entries(levels)) assert.equal(savedLevels[key], value);
+  console.log('PASS audio assets, access rules and one-percent volume steps');
+  assert.equal((await (await fetch(state, { headers })).json()).desktopConnected, true);
+  assert.equal((await (await fetch(state, { headers: page })).json()).desktopConnected, true);
   const preview = config + '?preview=1';
   assert.equal(await status(preview), 401);
   assert.equal(await status(preview, 'GET', headers), 401);
@@ -110,6 +128,14 @@ try {
     assert.ok(frames[color]?.startsWith('data:image/png;base64,iVBOR'));
   }
   assert.equal(await status(config, 'PATCH', page, JSON.stringify({ settingsTheme: 'invalid' })), 400);
+  for (const settingsFontSize of [10, 19, 13.5, "16", null]) {
+    assert.equal(await status(config, 'PATCH', page, JSON.stringify({ settingsFontSize })), 400);
+  }
+  for (const settingsFontSize of [11, 18, 13]) {
+    assert.equal(await status(config, 'PATCH', headers, JSON.stringify({ settingsFontSize })), 200);
+    assert.equal((await (await fetch(state, { headers: page })).json()).config.settingsFontSize, settingsFontSize);
+  }
+  console.log("PASS settings font range and sync");
   for (const settingsTheme of ['dark', 'light', 'system']) {
     assert.equal(await status(config, 'PATCH', headers, JSON.stringify({ settingsTheme })), 200);
     const data = await (await fetch(config, { headers: page })).json();
@@ -175,10 +201,10 @@ print(c.state)
   await check('THINKING');
   event('turn/end', { turn: 1, reason: { kind: 'completed' } });
   await check('SUCCESS');
+  const update = async patch => assert.equal(await status(config, 'PATCH',
+    { ...page, 'content-type': 'application/json' }, JSON.stringify(patch)), 200);
   // --quit 使用独立的 Qt 事件循环，跑满 60 秒的退出观察窗口。
   if (process.argv.includes('--quit')) {
-    const update = async patch => assert.equal(await status(config, 'PATCH',
-      { ...page, 'content-type': 'application/json' }, JSON.stringify(patch)), 200);
     const toggle = async () => {
       await update({ petEnabled: false });
       await update({ petEnabled: true });
@@ -212,6 +238,35 @@ print(c.state)
     assert.equal(launches, 6);
     console.log('PASS tray quit, re-enable and crash recovery');
   }
+  const current = async () => (await fetch(state, { headers: page })).json();
+  const initialLaunches = launches;
+  let turn = 1;
+  for (const [enabled, petEnabled] of [[false,true], [false,false], [true,false], [true,true]]) {
+    await update({ enabled, petEnabled });
+    const beforeTurn = await current();
+    assert.equal(beforeTurn.config.enabled, enabled);
+    assert.equal(beforeTurn.config.petEnabled, petEnabled);
+    if (!petEnabled) assert.equal(beforeTurn.desktopConnected, false);
+    assert.equal(beforeTurn.snapshot.state, 'SUCCESS');
+    event('turn/start', { turn: ++turn });
+    assert.equal((await current()).snapshot.state, 'THINKING');
+    event('turn/end', { turn, reason: { kind: 'completed' } });
+    const done = await current();
+    assert.equal(done.snapshot.state, 'SUCCESS');
+    assert.equal(done.events[0].kind, 'success');
+    assert.equal(done.events[0].sound, enabled ? 'success' : false);
+    assert.equal(done.soundSeq, beforeTurn.soundSeq + 1);
+    assert.ok(done.log.length > beforeTurn.log.length);
+    assert.equal(launches, initialLaunches + (turn === 5 ? 1 : 0));
+  }
+  await update({ soundOnSuccess: false, petSoundOnSuccess: true });
+  event('turn/start', { turn: ++turn });
+  event('turn/end', { turn, reason: { kind: 'completed' } });
+  const desktopOnly = await current();
+  assert.equal(desktopOnly.events[0].sound, 'success');
+  assert.equal(desktopOnly.events[0].seq, desktopOnly.soundSeq);
+  assert.equal(desktopOnly.soundSeq, 6);
+  console.log('PASS independent sound and ball switches, silent events and desktop-only notifications');
   await unregister();
   await companion.dispose();
   assert.equal(await status(state, 'GET', headers), 404);

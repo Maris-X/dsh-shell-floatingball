@@ -82,6 +82,9 @@ def main() -> int:
         hit = sp._scaled(src, 0.5)
         check("缩放结果落盘可复用", os.path.isfile(hit) and hit != src, os.path.basename(hit))
         check("按步进缓存同一文件", sp._scaled(src, 0.5) == hit)
+        for gain in (.01, .16, .51, .52, .99, .63 * .47):
+            ratio = peak_of(sp._scaled(src, gain)) / p0
+            check(f"输出增益 {gain:.4f}", abs(ratio - gain) < 0.00015, str(ratio))
         check("满音量直接播原文件", sp._scaled(src, 1.0) == src)
 
     print("── 3) 自定义文件优先 / 缺失回退 ──")

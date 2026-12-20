@@ -32,13 +32,9 @@ def run(action, exe):
                     menu = tray.return_value.setContextMenu.call_args.args[0]
                     next(a for a in menu.actions() if a.text() == "退出").trigger()
                 else:
-                    label = {"menu": "退出悬浮球", "restart": "重启悬浮球"}[action]
-                    class TestMenu(pet.QMenu):
-                        def exec(self, pos):
-                            return next(a for a in self.actions() if a.text() == label)
-
-                    with patch.object(pet, "QMenu", TestMenu):
-                        ball._show_menu(pet.QPoint())
+                    label = {"menu": "退出", "restart": "重启"}[action]
+                    ball._show_menu(pet.QPoint())
+                    next(a for a in ball._menu.actions() if a.text() == label).trigger()
 
             pet.QTimer.singleShot(0, choose)
             pet.QTimer.singleShot(3000, lambda: app.exit(99))

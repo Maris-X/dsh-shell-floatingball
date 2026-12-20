@@ -9,7 +9,7 @@
 为什么用 `winsound` + WAV，而不是 QtMultimedia：
   Qt 的音频后端要拖进 Qt6Multimedia + FFmpeg 插件（几十 MB），
   而 `winsound` 是标准库、零体积；音量通过「预先生成一份按比例缩放好的 WAV」
-  实现（`_scaled()`），缩放结果按 5% 一档缓存，切音量不会重新算。
+  实现（`_scaled()`），按总音量与分项音量的乘积缓存，切音量不会重新算。
 
 为什么自定义文件要先转 WAV：
   `winsound` 只吃 WAV。选文件时用 ffmpeg 转一次（`import_audio()`），
@@ -202,11 +202,16 @@ class SoundPlayer:
 
     # ── 音量 = 预缩放 WAV ──
     def _scaled(self, src: str, gain: float) -> str:
-        """按音量生成缩放后的 WAV（5% 一档，缓存在 sounds/_cache）。"""
-        if gain >= 0.98:
+        """两个百分比相乘时保留万分位。旧的 5% 缓存不能按新刻度复用。"""
+        if gain >= 1:
             return src
-        step = max(1, int(round(gain * 20)))     # 1..19
-        key = (src, step)
+        step = max(1, round(gain * 10000))
+        try:
+            stat = os.stat(src)
+        except OSError:
+            return src
+        revision = f"{src}:{stat.st_mtime_ns}:{stat.st_size}"
+        key = (revision, step)
         hit = self._cache.get(key)
         if hit and os.path.isfile(hit):
             return hit
@@ -215,14 +220,14 @@ class SoundPlayer:
             os.makedirs(cache_dir, exist_ok=True)
         except Exception:
             return src
-        name = "%s_%02d.wav" % (os.path.splitext(os.path.basename(src))[0],
-                                step)
+        tag = hashlib.sha256(revision.encode()).hexdigest()[:16]
+        name = f"gain_{tag}_{step}.wav"
         dst = os.path.join(cache_dir, name)
         if os.path.isfile(dst):
             self._cache[key] = dst
             return dst
         try:
-            self._scale_wav(src, dst, step / 20.0)
+            self._scale_wav(src, dst, step / 10000.0)
         except Exception:
             return src
         self._cache[key] = dst

@@ -16,7 +16,8 @@ import z from "@deepseek-ai/schemastery";
 import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, basename, resolve } from "node:path";
+import { open, realpath } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 export const name = "dsh-shell-floatingball";
@@ -620,10 +621,11 @@ const v = (schema) => schema.volatile();
 
 export const Config = z
 	.object({
+		settingsFontSize: v(z.number().min(11).max(18).step(1).default(13)).description("设置字体大小（像素）"),
 		settingsTheme: v(z.union(["system", "light", "dark"]).default("system")).description("珍珠贝设置界面主题"),
-		enabled: v(z.boolean().default(true)).description("总开关：关掉后悬浮球停摆（/state 仍可访问）"),
-		soundEnabled: v(z.boolean().default(true)).description("提示音总开关"),
-		soundVolume: v(z.number().min(0).max(1).step(0.05).default(0.6)).description("提示音音量 0~1"),
+		enabled: v(z.boolean().default(true)).description("启用提示音（桌面和进程）"),
+		soundEnabled: v(z.boolean().default(true)).description("启用进程提示音"),
+		soundVolume: v(z.number().min(0).max(1).step(0.01).default(0.6)).description("提示音音量 0~1"),
 		soundOnSuccess: v(z.boolean().default(true)).description("任务完成时响一下"),
 		soundOnError: v(z.boolean().default(true)).description("出错时响一下"),
 		soundOnWaiting: v(z.boolean().default(true)).description("等待主人确认时响一下"),
@@ -631,7 +633,7 @@ export const Config = z
 		includeSubagents: v(z.boolean().default(false)).description("把子代理会话也算进来"),
 		debugLog: v(z.boolean().default(true)).description("保留最近 100 条事件调试日志"),
 		// ── 桌面悬浮球（独立 exe，浮在所有窗口之上）──
-		petEnabled: v(z.boolean().default(true)).description("显示桌面悬浮球（独立小程序）"),
+		petEnabled: v(z.boolean().default(true)).description("启用悬浮球"),
 		petSize: v(z.number().min(28).max(256).default(70)).description("桌面悬浮球大小（像素，1px 步长）"),
 		petShowLamp: v(z.boolean().default(true)).description("桌面球：显示状态光晕"),
 		petShowProgress: v(z.boolean().default(true)).description("桌面球：显示进度环"),
@@ -643,9 +645,9 @@ export const Config = z
 		petSoundOnSuccess: v(z.boolean().default(true)).description("桌面球：任务完成时响一下"),
 		petSoundOnError: v(z.boolean().default(true)).description("桌面球：出错时响一下"),
 		petSoundOnWaiting: v(z.boolean().default(true)).description("桌面球：等待确认时响一下"),
-		petSoundSuccessVolume: v(z.number().min(0).max(1).step(0.05).default(1)).description("桌面球：完成音效音量（在总音量基础上再乘）"),
-		petSoundErrorVolume: v(z.number().min(0).max(1).step(0.05).default(1)).description("桌面球：出错音效音量"),
-		petSoundWaitingVolume: v(z.number().min(0).max(1).step(0.05).default(1)).description("桌面球：等待音效音量"),
+		petSoundSuccessVolume: v(z.number().min(0).max(1).step(0.01).default(1)).description("桌面球：完成音效音量（在总音量基础上再乘）"),
+		petSoundErrorVolume: v(z.number().min(0).max(1).step(0.01).default(1)).description("桌面球：出错音效音量"),
+		petSoundWaitingVolume: v(z.number().min(0).max(1).step(0.01).default(1)).description("桌面球：等待音效音量"),
 		petSoundSuccessFile: v(z.string().default("")).description("桌面球：完成音效文件（空=内置）"),
 		petSoundErrorFile: v(z.string().default("")).description("桌面球：出错音效文件（空=内置）"),
 		petSoundWaitingFile: v(z.string().default("")).description("桌面球：等待音效文件（空=内置）")
@@ -653,6 +655,7 @@ export const Config = z
 	.description("由 DeepSeek Harness 状态驱动的珍珠贝悬浮球");
 
 const defaults = Object.freeze({
+	settingsFontSize: 13,
 	settingsTheme: "system",
 	enabled: true,
 	soundEnabled: true,
@@ -993,6 +996,9 @@ async function readPatch(req) {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("patch must be an object");
 	const allowed = new Set(CONFIG_KEYS);
 	if (Object.keys(value).some((key) => !allowed.has(key))) throw new Error("patch contains an unknown setting");
+	if ("settingsFontSize" in value && (!Number.isInteger(value.settingsFontSize) || value.settingsFontSize < 11 || value.settingsFontSize > 18)) {
+		throw new Error("invalid settings font size");
+	}
 	if ("settingsTheme" in value && !["system", "light", "dark"].includes(value.settingsTheme)) {
 		throw new Error("invalid settings theme");
 	}
@@ -1010,11 +1016,55 @@ function previewFrames() {
 	return result;
 }
 
+// 只接受事件名。导入文件必须是桌面端 sounds/custom 中已配置的 WAV，禁止任意路径读取。
+async function soundData(kind, config, builtin) {
+	const here = dirname(fileURLToPath(import.meta.url));
+	const bundled = join(here, "desktop-pet", "sounds");
+	const exe = resolvePetExe();
+	const dirs = exe ? [join(dirname(exe), "sounds"), bundled] : [bundled];
+	const key = "petSound" + kind[0].toUpperCase() + kind.slice(1) + "File";
+	const file = config[key];
+	const candidates = [];
+	if (!builtin && typeof file === "string" && file && /^[^\\/:]+\.wav$/i.test(basename(file))) {
+		for (const dir of dirs) {
+			const custom = join(dir, "custom", basename(file));
+			if (resolve(file) === custom) candidates.push(custom);
+		}
+	}
+	for (const dir of dirs) candidates.push(join(dir, kind + ".wav"));
+	for (const path of candidates) {
+		try {
+			if (await realpath(path) !== path) continue;
+			const handle = await open(path, "r");
+			try {
+				const stat = await handle.stat();
+				if (!stat.isFile() || stat.size > 32 * 1024 * 1024) continue;
+				const data = await handle.readFile();
+				if (data.toString("ascii", 0, 4) === "RIFF" && data.toString("ascii", 8, 12) === "WAVE") return data;
+			} finally { await handle.close(); }
+		} catch { /* 文件已删除或桌面包尚未安装，继续找内置音频。 */ }
+	}
+}
+
 function createConfigHandler(settings) {
 	return async (req, res) => {
 		if (!guardLocal(req, res)) return;
 		if (req.method === "GET") {
-			if (new URL(req.url, "http://localhost").searchParams.has("preview")) {
+			const query = new URL(req.url, "http://localhost").searchParams;
+			if (query.has("sound")) {
+				const kind = query.get("sound");
+				if (!["success", "error", "waiting"].includes(kind)) {
+					jsonResponse(res, 400, { error: "unknown sound" });
+					return;
+				}
+				const data = await soundData(kind, settings.get(), query.get("builtin") === "1");
+				if (!data) { jsonResponse(res, 404, { error: "sound unavailable" }); return; }
+				res.writeHead(200, { "content-type": "audio/wav", "cache-control": "no-store",
+					"content-length": data.length, "x-content-type-options": "nosniff" });
+				res.end(data);
+				return;
+			}
+			if (query.has("preview")) {
 				try { jsonResponse(res, 200, previewFrames()); }
 				catch { jsonResponse(res, 503, { error: "preview unavailable" }); }
 				return;
@@ -1062,7 +1112,7 @@ class StateBoard {
 		if (this.log.length > MAX_LOG) this.log.splice(0, this.log.length - MAX_LOG);
 	}
 
-	push(kind, { title, detail, progress, snapshot }) {
+	push(kind, { title, detail, progress, snapshot, sound }) {
 		this.soundSeq += 1;
 		this.events.unshift({
 			seq: this.soundSeq,
@@ -1071,16 +1121,11 @@ class StateBoard {
 			title: title ?? "",
 			detail: detail ?? "",
 			progress: progress ?? null,
-			sound: kind
+			sound
 		});
 		if (this.events.length > MAX_EVENTS) this.events.length = MAX_EVENTS;
 		this.updatedAt = Date.now();
 		return snapshot;
-	}
-
-	reset() {
-		this.events.length = 0;
-		this.log.length = 0;
 	}
 }
 //#endregion
@@ -1099,19 +1144,6 @@ function mount(ctx, config = {}) {
 	const board = new StateBoard();
 
 	const snapshot = () => {
-		// 总开关关掉时也要能回答：直接给一个 IDLE 静息态，供设置页轮询。
-		if (config$.enabled === false) {
-			return {
-				state: CompanionState.IDLE,
-				title: statusCopy("idle"),
-				detail: "悬浮球已关闭",
-				project: null,
-				progress: null,
-				phase: "disabled",
-				tasks: [],
-				updatedAt: Date.now()
-			};
-		}
 		const record = reducer.select();
 		return {
 			state: record.state,
@@ -1127,19 +1159,29 @@ function mount(ctx, config = {}) {
 		};
 	};
 
+	const fromPet = petRouteAuth("GET");
+	let lastPetPoll = 0;
+	let pollingChild;
 	const stateHandler = (req, res) => {
 		if (!guardLocal(req, res)) return;
 		if (req.method !== "GET") {
 			jsonResponse(res, 405, { error: "method not allowed" });
 			return;
 		}
+		// 仅在当前桌面实例确实轮询时让它优先播放，主动退出或断连后进程音接手。
+		const now = Date.now();
+		if (fromPet(req) === "anonymous") {
+			lastPetPoll = now;
+			pollingChild = PET_STATE.child;
+		}
 		jsonResponse(res, 200, {
 			ok: true,
-			now: Date.now(),
+			now,
+			desktopConnected: !!pollingChild && pollingChild === PET_STATE.child && now - lastPetPoll < 2400,
 			version: PKG_VERSION,
 			config: { ...config$ },
 			soundSeq: board.soundSeq,
-			events: config$.enabled === false ? [] : board.events.slice(0, MAX_EVENTS),
+			events: board.events.slice(0, MAX_EVENTS),
 			snapshot: snapshot(),
 			log: config$.debugLog === false ? [] : board.log.slice(-MAX_LOG)
 		});
@@ -1148,7 +1190,6 @@ function mount(ctx, config = {}) {
 	const offEvent = ctx.on(
 		"session/event",
 		(session, event) => {
-			if (config$.enabled === false) return;
 			try {
 				const { transition, record } = reducer.handle(session, event);
 				if (!record) return;
@@ -1156,11 +1197,10 @@ function mount(ctx, config = {}) {
 				if (!transition) return;
 				const kind = SOUND_STATES[record.state];
 				if (!kind) return;
-				if (kind === "success" && config$.soundOnSuccess === false) return;
-				if (kind === "error" && config$.soundOnError === false) return;
-				if (kind === "waiting" && config$.soundOnWaiting === false) return;
 				const view = snapshotOf(record);
 				board.push(kind, {
+					// 气泡和历史记录仍需收到静音事件。标记事件发生时的静音状态，避免取消静音后补响。
+					sound: config$.enabled ? kind : false,
 					title: view.title,
 					detail: view.detail,
 					progress: view.progress,
@@ -1186,10 +1226,9 @@ function mount(ctx, config = {}) {
 		if (resolved.includeSubagents !== config$.includeSubagents) reducer.setIncludeSubagents(resolved.includeSubagents === true);
 		// 「完成后仍显示几分钟」是即时生效的显示策略，设置页一改就要立刻跟上（不必重建归约器）。
 		if (resolved.activeWindowMs !== config$.activeWindowMs) reducer.activeWindowMs = resolved.activeWindowMs;
-		if (resolved.enabled === false) board.reset();
 		const petEnabledChanged = resolved.petEnabled !== config$.petEnabled;
 		config$ = resolved;
-		// 设置页改了「启用桌面悬浮球」→ 立刻拉起/结束球进程
+		// 设置页改了「启用悬浮球」→ 立刻拉起/结束球进程
 		if (petEnabledChanged) {
 			try {
 				PET_STATE.refresh(config$);
@@ -1280,10 +1319,10 @@ const EXIT_USER_RESTART = 43;
 // npm / GitHub 装法只带插件本体（几十 KB），75 MB 的 PyInstaller 产物不在包里。
 // 第一次启动发现 exe 缺失就从 Releases 拉一份、解压到 desktop-pet/dist/，
 // 这样用户只需要「装插件」这一条命令。
-// 协议 3 增加统一设置页与主题同步。
-const PET_BUNDLE_VERSION = "1.1.2";
+// 协议 7 同步设置界面字号。
+const PET_BUNDLE_VERSION = "1.1.6";
 // 与资源包一起更新。校验失败时不得解压覆盖原安装或启动下载的程序。
-const PET_BUNDLE_SHA256 = "0f11fee629261dd2e2c44d603b1744f96387bc321feffa3956b048f5c9be4878";
+const PET_BUNDLE_SHA256 = "d5fd1d50bc8affd98204f9de4bcada1d95d365c1a1e3c8da2d08415d35e4b79d";
 const PET_BUNDLE_URL = "https://github.com/Maris-X/dsh-shell-floatingball/releases/download/"
 	+ `v${PET_BUNDLE_VERSION}/dsh-shell-floatingball-v${PET_BUNDLE_VERSION}-win64.zip`;
 
@@ -1484,7 +1523,7 @@ function resolvePetExe() {
 		try {
 			if (!statSync(candidate).isFile()) continue;
 			const protocol = join(dirname(candidate), "_internal", "pet-protocol.txt");
-			if (readFileSync(protocol, "utf8").trim() === "3") return candidate;
+			if (readFileSync(protocol, "utf8").trim() === "7") return candidate;
 		} catch {
 			// 继续找下一个
 		}

@@ -2,7 +2,7 @@
  * dsh-shell-floatingball — browser half (设置页 + 提示音).
  *
  * 2026-11-15: 页面内悬浮球（网页版悬浮球）已整体删除，本文件现在只保留：
- *   - 进程提示音（Web Audio 合成，无音频文件、无图片、无 npm 依赖）；
+ *   - 进程提示音（Web Audio 解码与桌面端共用的 WAV）；
  *   - 设置页「珍珠贝悬浮球」：开关、音量、桌面球参数、调试面板、试听。
  *
  * Talks to the host half through the frozen HTTP interface only:
@@ -47,6 +47,7 @@ window.__ModuleLoader__.load({
     // flash a wrong value before the first GET /config comes back.
     var CONFIG_DEFAULTS = {
       settingsTheme: "system",
+      settingsFontSize: 13,
       enabled: true,
       soundEnabled: true,
       soundVolume: 0.6,
@@ -89,14 +90,14 @@ window.__ModuleLoader__.load({
         reset: "恢复默认",
         groupSound: "进程提示音",
         groupAdvanced: "高级",
-        enabled: "启用悬浮球",
-        petEnabled: "启用桌面悬浮球",
+        enabled: "启用提示音",
+        petEnabled: "启用悬浮球",
         petSize: "悬浮球大小",
         petShowLamp: "显示状态光晕",
         petShowProgress: "显示进度环",
         petShowBubble: "显示气泡提示",
-        petSoundEnabled: "播放状态提示音",
-        petSoundFileHint: "要更换或试听本地音频，请右键桌面悬浮球，打开“设置”中的“声音”。",
+        petSoundEnabled: "启用桌面提示音",
+        petSoundFileHint: "要更换音频文件，请右键悬浮球，打开“设置”中的“声音”。",
         petSoundBuiltin: "内置",
         soundEnabled: "启用进程提示音",
         soundVolume: "总音量",
@@ -128,12 +129,13 @@ window.__ModuleLoader__.load({
         sounds: "声音",
         previewTab: "状态预览",
         theme: "界面主题",
+        settingsFontSize: "设置字体大小",
         system: "跟随系统",
         light: "浅色",
         dark: "深色",
-        display: "悬浮球显示",
-        desktopSounds: "桌面提示音",
-        masterHint: "总音量同时影响桌面提示音和进程提示音。",
+        display: "常规设置",
+        desktopSounds: "音效与音量",
+        masterHint: "桌面和 DSH 共用音效文件、总音量和分项音量。关闭悬浮球后，DSH 仍可播放进程提示音。",
         eventVolume: "音量",
         defaultSound: "默认",
         session: "会话与日志",
@@ -165,14 +167,14 @@ window.__ModuleLoader__.load({
         reset: "Reset",
         groupSound: "Process sounds",
         groupAdvanced: "Advanced",
-        enabled: "Enable Pearl Shell",
-        petEnabled: "Enable the desktop pet",
+        enabled: "Enable notification sounds",
+        petEnabled: "Enable the floating ball",
         petSize: "Ball size",
         petShowLamp: "Show status glow",
         petShowProgress: "Show the progress ring",
         petShowBubble: "Show bubble messages",
-        petSoundEnabled: "Play status sounds",
-        petSoundFileHint: "To choose or test a local file, right-click the desktop ball and open Settings → Sound.",
+        petSoundEnabled: "Enable desktop sounds",
+        petSoundFileHint: "To choose a local file, right-click the desktop ball and open Settings → Sound.",
         petSoundBuiltin: "Built-in",
         soundEnabled: "Enable process sounds",
         soundVolume: "Master volume",
@@ -204,12 +206,13 @@ window.__ModuleLoader__.load({
         sounds: "Sound",
         previewTab: "Preview",
         theme: "Interface theme",
+        settingsFontSize: "Settings font size",
         system: "System",
         light: "Light",
         dark: "Dark",
-        display: "Floating ball",
-        desktopSounds: "Desktop sounds",
-        masterHint: "Master volume affects both desktop and process sounds.",
+        display: "General settings",
+        desktopSounds: "Sounds and volume",
+        masterHint: "Both channels use the same audio files, master volume and per-event levels. DSH can play process sounds even with the floating ball off.",
         eventVolume: " volume",
         defaultSound: "Default",
         session: "Sessions and logs",
@@ -288,63 +291,72 @@ window.__ModuleLoader__.load({
 .__dwb_root {
   --canvas:#f1f5f9; --card:#fff; --ink:#1f2937; --muted:#64748b; --quiet:#e7edf6;
   --track:#cbd5e1; --well:#efefff; --icon:#6366f1; --link:#4f46e5; --error:#be185d;
-  --lift:0 12px 32px rgba(148,163,184,.25); --primary:#6366f1;
+  --lift:0 3px 12px rgba(100,116,139,.08); --primary:#6366f1;
   color-scheme:light; isolation:isolate; container:pearl / inline-size;
   width:100%; max-width:1200px; min-width:0; margin:0 auto; background:var(--canvas);
-  color:var(--ink); font:400 16px/1.65 Inter, "Segoe UI", "Microsoft YaHei UI", sans-serif;
-  border-radius:24px; overflow-wrap:anywhere; text-align:left;
+  color:var(--ink); font:400 var(--pearl-font,13px)/1.5 Inter, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  border-radius:16px; overflow:clip; overflow-wrap:anywhere; text-align:left;
 }
 .__dwb_root[data-dark=true] {
   --canvas:#141a29; --card:#212a3e; --ink:#f1f5ff; --muted:#b6c2d8; --quiet:#303c54;
   --track:#53627e; --well:#373e67; --icon:#b6b8ff; --link:#bfc5ff; --error:#f9a8d4;
-  --lift:0 12px 32px rgba(11,15,37,.42); color-scheme:dark;
+  --lift:0 3px 12px rgba(11,15,37,.16); color-scheme:dark;
 }
 .__dwb_root, .__dwb_root * { box-sizing:border-box; }
 .__dwb_root :is(p,h2,h3,pre,fieldset) { margin:0; padding:0; border:0; color:inherit; }
 .__dwb_root :is(button,input,select) { margin:0; font:inherit; min-width:0; box-sizing:border-box; border:none; }
 .__dwb_root :is(button,select,input[type=checkbox],input[type=range]) { cursor:pointer; }
 .__dwb_root :is(button,input,select):disabled { opacity:.52; cursor:not-allowed; }
-.__dwb_root :focus-visible { outline:3px solid var(--icon); outline-offset:4px; }
-.__dwb_root .shell { display:flex; flex-direction:column; height:clamp(380px,calc(100dvh - 48px),1024px); }
+.__dwb_root :focus-visible { outline:2px solid var(--icon); outline-offset:2px; }
+.__dwb_root .shell { display:flex; flex-direction:column; height:var(--available,calc(100dvh - 48px)); min-height:280px; max-height:1024px; overflow:hidden; }
 .__dwb_root .head, .__dwb_root footer, .__dwb_root .line, .__dwb_root .inline {
-  display:flex; align-items:center; gap:16px; min-width:0;
+  display:flex; align-items:center; gap:10px; min-width:0;
 }
-.__dwb_root .head { padding:24px 32px 16px; gap:12px; flex-wrap:wrap; }
-.__dwb_root .head h2 { font-family:inherit; font-size:28px; line-height:1.3; font-weight:600; }
-.__dwb_root .muted, .__dwb_root .meta { color:var(--muted); font-family:inherit; font-size:14px; line-height:1.65; }
+.__dwb_root .head { padding:16px 20px 12px; gap:9px; flex-wrap:wrap; }
+.__dwb_root .head h2 { font-family:inherit; font-size:calc(var(--pearl-font,13px) + 6px); line-height:1.35; font-weight:600; }
+.__dwb_root .muted, .__dwb_root .meta { color:var(--muted); font-family:inherit; font-size:var(--pearl-meta,12px); line-height:1.5; }
 .__dwb_root .connection { margin-inline-start:auto; display:flex; align-items:center; gap:8px; }
-.__dwb_root .connection:before { content:""; width:10px; height:10px; border-radius:50%; background:#10b981; }
+.__dwb_root .connection:before { content:""; width:7px; height:7px; border-radius:50%; background:#10b981; }
 .__dwb_root .connection.off:before { background:#f59e0b; }
-.__dwb_root .grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:12px; }
-.__dwb_root .nav { margin:4px 24px 0; }
+.__dwb_root .grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:8px; }
+.__dwb_root .head, .__dwb_root .nav, .__dwb_root footer { position:relative; flex:none; z-index:1; background:var(--canvas); }
+.__dwb_root .nav { margin:0 16px; padding-bottom:10px; }
+.__dwb_root .nav::after, .__dwb_root footer::before { content:""; position:absolute; height:1px; inset-inline:0; background:color-mix(in srgb,var(--track) 55%,transparent); }
+.__dwb_root .nav::after { bottom:0; }
+.__dwb_root footer::before { top:0; inset-inline:16px; }
 .__dwb_root .nav button { grid-column:span 3; }
 .__dwb_root .modes button { grid-column:span 4; }
 .__dwb_root button {
-  display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 24px;
-  background:var(--quiet); border-radius:16px; color:var(--ink); min-height:48px; height:auto;
-  font-size:16px; line-height:1.5; font-weight:500; white-space:normal; text-align:center;
-  transition:background .3s ease-in-out,transform .3s ease-in-out,box-shadow .3s ease-in-out,color .3s;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:6px 12px;
+  background:var(--quiet); border-radius:9px; color:var(--ink); min-height:34px; height:auto;
+  font-size:var(--pearl-font,13px); line-height:1.5; font-weight:500; white-space:normal; text-align:center;
+  transition:background .16s,transform .16s ease-out,color .16s;
 }
 .__dwb_root button.plain { color:var(--muted); background:transparent; padding-inline:8px; }
-.__dwb_root button:enabled:hover { transform:translateY(-4px); color:var(--link); box-shadow:0 10px 24px rgba(99,102,241,.16); }
-.__dwb_root button:is([aria-pressed=true],.primary) { color:white; background:var(--primary); box-shadow:0 10px 24px rgba(99,102,241,.25); }
-.__dwb_root button:is([aria-pressed=true],.primary):enabled:hover { background:#4f46e5; box-shadow:0 18px 32px rgba(99,102,241,.35); }
+.__dwb_root button:enabled:hover { transform:translateY(-1px); color:var(--link); box-shadow:0 3px 8px rgba(99,102,241,.10); }
+.__dwb_root button:is([aria-pressed=true],.primary) { color:white; background:var(--primary); box-shadow:0 3px 10px rgba(99,102,241,.16); }
+.__dwb_root button:is([aria-pressed=true],.primary):enabled:hover { background:#4f46e5; box-shadow:0 4px 12px rgba(99,102,241,.22); }
 .__dwb_root button:enabled:active, .__dwb_root button:is(.primary,[aria-pressed]):enabled:active {
   transform:translateY(0) scale(.96); box-shadow:inset 0 4px 10px rgba(67,56,202,.28);
 }
-.__dwb_root .body { min-width:0; min-height:0; flex:1; overflow:auto; padding:24px; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--track) transparent; }
-.__dwb_root .body > fieldset { display:grid; min-width:0; grid-template-columns:repeat(12,minmax(0,1fr)); gap:24px; }
-.__dwb_root .card { grid-column:span 12; min-width:0; background:var(--card); padding:32px; border-radius:24px; box-shadow:var(--lift);
-  display:flex; flex-direction:column; gap:24px; transition:transform .5s ease-in-out,box-shadow .5s ease-in-out,background .3s; }
-.__dwb_root .card h3 { display:flex; align-items:center; gap:16px; font-size:20px; font-weight:600; line-height:1.4; }
+.__dwb_root .grid button { padding-inline:6px; }
+.__dwb_root .modes button { white-space:nowrap; }
+.__dwb_root .modes button[aria-pressed=true], .__dwb_root .modes button[aria-pressed=true]:enabled:hover {
+  color:var(--link); background:var(--well); box-shadow:inset 0 0 0 1px var(--icon);
+}
+.__dwb_root .body { min-width:0; min-height:0; flex:1; overflow:auto; padding:12px 16px 14px; overscroll-behavior:contain; scroll-padding:12px; scrollbar-width:thin; scrollbar-color:var(--track) transparent; }
+.__dwb_root .body { mask-image:linear-gradient(to bottom,transparent,#000 9px,#000 calc(100% - 9px),transparent); }
+.__dwb_root .body > fieldset { display:grid; min-width:0; grid-template-columns:repeat(12,minmax(0,1fr)); gap:12px; }
+.__dwb_root .card { grid-column:span 12; min-width:0; background:var(--card); padding:15px 18px; border-radius:14px; box-shadow:var(--lift);
+  display:flex; flex-direction:column; gap:10px; }
+.__dwb_root .card h3 { display:flex; align-items:center; gap:9px; font-size:calc(var(--pearl-font,13px) + 2px); font-weight:600; line-height:1.4; }
 .__dwb_root svg { flex:none; display:block; }
-.__dwb_root .chip { width:56px; height:56px; flex:none; display:grid; place-items:center; color:var(--icon); background:var(--well); border-radius:999px; transition:transform .5s,background .5s; }
+.__dwb_root .chip { width:28px; height:28px; flex:none; display:grid; place-items:center; color:var(--icon); background:var(--well); border-radius:8px; transition:transform .18s ease-out,background .18s; }
 @media (hover:hover) {
-  .__dwb_root .card:hover { transform:translateY(-8px); box-shadow:0 24px 48px rgba(99,102,241,.20); }
-  .__dwb_root .card:hover .chip { transform:scale(1.1); background:color-mix(in srgb,var(--well) 80%,var(--card)); }
+  .__dwb_root .card:hover .chip { transform:scale(1.06); background:color-mix(in srgb,var(--well) 80%,var(--card)); }
   .__dwb_root .card .chip:hover { background:rgba(99,102,241,.16); }
 }
-.__dwb_root .line { min-height:32px; justify-content:space-between; font-size:16px; line-height:1.65; }
+.__dwb_root .line { min-height:28px; justify-content:space-between; font-size:var(--pearl-font,13px); line-height:1.5; }
 .__dwb_root .line > :first-child { flex:1; min-width:0; }
 .__dwb_root .line > span + span { overflow-wrap:anywhere; min-width:0; max-width:65%; }
 .__dwb_root label.line:has(input:disabled) > span { color:var(--muted); }
@@ -355,81 +367,86 @@ window.__ModuleLoader__.load({
 .__dwb_root .equal button { flex:1; }
 .__dwb_root .file { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .__dwb_root input[type=checkbox] {
-  flex:none; appearance:none; width:48px; height:24px; padding:3px; background:var(--track);
+  flex:none; appearance:none; width:36px; height:20px; padding:3px; background:var(--track);
   border-radius:999px; transition:background .3s;
 }
 .__dwb_root input[type=checkbox]:checked { background:var(--primary); }
-.__dwb_root input[type=checkbox]::before { content:""; display:block; width:18px; height:18px; border-radius:50%; background:white; transition:transform .3s ease-in-out; }
-.__dwb_root input[type=checkbox]:checked::before { transform:translateX(24px); }
+.__dwb_root input[type=checkbox]::before { content:""; display:block; width:14px; height:14px; border-radius:50%; background:white; transition:transform .17s cubic-bezier(.2,.7,.2,1); }
+.__dwb_root input[type=checkbox]:checked::before { transform:translateX(16px); }
 .__dwb_root input[type=range] {
-  flex:1; appearance:none; height:32px; padding:0; border-radius:16px; min-width:48px; width:100%; box-shadow:none;
-  background:linear-gradient(to right,var(--primary) var(--fill), var(--track) var(--fill)) center / 100% 6px no-repeat;
+  flex:1; appearance:none; height:28px; padding:0; border-radius:16px; min-width:48px; width:100%; box-shadow:none;
+  background:linear-gradient(to right,var(--primary) var(--fill), var(--track) var(--fill)) center / 100% 4px no-repeat;
 }
-.__dwb_root input[type=range]::-webkit-slider-thumb { appearance:none; width:20px; height:20px; border-radius:50%; background:white; box-shadow:0 0 0 2px #818cf8 inset,0 6px 24px #6366f139; }
-.__dwb_root input[type=range]::-moz-range-thumb { width:18px; height:18px; border-radius:50%; background:white; border:2px solid #818cf8; }
+.__dwb_root input[type=range]::-webkit-slider-thumb { appearance:none; width:16px; height:16px; border-radius:50%; background:white; box-shadow:0 0 0 2px #818cf8 inset,0 2px 5px #6366f12b; }
+.__dwb_root input[type=range]::-moz-range-thumb { width:13px; height:13px; border-radius:50%; background:white; border:2px solid #818cf8; }
 .__dwb_root .amount { min-width:48px; text-align:right; font-variant-numeric:tabular-nums; }
-.__dwb_root select, .__dwb_root .pixels { background:var(--canvas); color:var(--ink); padding:14px 20px; border-radius:16px; line-height:20px; transition:background .3s, box-shadow .3s; }
-.__dwb_root select:focus, .__dwb_root .pixels:focus-within { background:var(--card); box-shadow:0 0 0 4px rgba(99,102,241,.2),0 10px 26px rgba(99,102,241,.14); outline:none; }
+.__dwb_root select, .__dwb_root .pixels { background:var(--canvas); color:var(--ink); padding:6px 10px; border-radius:8px; line-height:20px; transition:background .3s, box-shadow .3s; }
+.__dwb_root select:focus, .__dwb_root .pixels:focus-within { background:var(--card); box-shadow:0 0 0 2px rgba(99,102,241,.28); outline:none; }
 .__dwb_root select { flex:2; }
 .__dwb_root .pixels { display:flex; gap:6px; align-items:center; }
-.__dwb_root .pixels input { width:42px; appearance:textfield; color:inherit; text-align:center; background:transparent; outline:none; padding:0; box-shadow:none; }
+.__dwb_root .pixels input { width:max(32px,2ch + 1em); appearance:textfield; color:inherit; text-align:center; background:transparent; outline:none; padding:0; box-shadow:none; }
 .__dwb_root input::-webkit-inner-spin-button { appearance:none; }
-.__dwb_root footer { padding:8px 24px 20px; flex-wrap:wrap; gap:12px; }
-.__dwb_root footer button:not(.plain) { min-width:100px; }
-.__dwb_root footer .status { flex:1; font-size:14px; color:var(--muted); }
+.__dwb_root footer { padding:10px 16px 13px; flex-wrap:wrap; gap:8px; }
+.__dwb_root footer button:not(.plain) { min-width:74px; }
+.__dwb_root footer .status { flex:1; font-size:var(--pearl-meta,12px); color:var(--muted); }
 .__dwb_root .error, .__dwb_root footer .error { color:var(--error); }
 .__dwb_root .success:before { content:""; display:inline-block; width:10px; height:10px; background:#10b981; border-radius:50%; margin-right:6px; }
 .__dwb_root .fallback { padding:32px; display:flex; align-items:center; gap:16px; }
-.__dwb_root .events { display:grid; gap:16px; font-size:14px; }
-.__dwb_root pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; font:14px/1.65 Consolas,monospace; }
+.__dwb_root .events { display:grid; gap:10px; font-size:var(--pearl-meta,12px); }
+.__dwb_root pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; font:var(--pearl-meta,12px)/1.55 Consolas,monospace; }
 .__dwb_root .scene { display:grid; place-items:center; min-height:136px; }
-.__dwb_root .orb { width:96px; height:96px; display:grid; place-items:center; border-radius:50%; position:relative; background:linear-gradient(white,#f3f0fd); transition:box-shadow .5s; }
-.__dwb_root .glow { box-shadow:0 0 32px color-mix(in srgb,var(--tone) 42%,transparent); }
-.__dwb_root .pulse { animation:pearlPulse 2.2s ease-in-out infinite alternate; }
-@keyframes pearlPulse { to { box-shadow:0 0 24px color-mix(in srgb,var(--tone) 18%, transparent); } }
-.__dwb_root .orb img { width:96px; height:96px; }
-.__dwb_root .orb svg { position:absolute; width:112px; height:112px; transform:rotate(-90deg); }
-@container pearl (max-width:560px) {
-  .__dwb_root .head { padding:20px 16px 16px; gap:8px; }
-  .__dwb_root .head h2 { font-size:20px; }
-  .__dwb_root .nav { margin-inline:16px; }
-  .__dwb_root .body { padding-inline:16px; }
-  .__dwb_root .card { padding:24px 16px; }
-  .__dwb_root .grid, .__dwb_root .inline, .__dwb_root .line { gap:8px; }
-  .__dwb_root .line { font-size:14px; }
-  .__dwb_root button { padding:12px 8px; font-size:14px; }
-  .__dwb_root .modes button { flex-direction:column; }
-  .__dwb_root .pixels { padding-inline:8px; }
-  .__dwb_root footer { padding-inline:16px; gap:8px; }
+.__dwb_root .scene .orb { width:96px; height:96px; flex:none; position:relative; padding:0; background:none; border:0; }
+.__dwb_root .scene .orb::before { content:""; position:absolute; inset:0; clip-path:circle(50%); background:linear-gradient(#fff 50%,#f3f0fd); }
+.__dwb_root .scene .orb.glow::after { content:""; position:absolute; inset:-24px; z-index:-1; background:radial-gradient(circle,var(--tone) 34%,transparent 70%); opacity:.37; }
+.__dwb_root .scene { isolation:isolate; }
+.__dwb_root .scene .orb.pulse::after { animation:pearlPulse var(--beat) ease-in-out infinite alternate; }
+@keyframes pearlPulse { to { opacity:.12; } }
+.__dwb_root .scene .orb img { position:absolute; inset:0; width:100%; height:100%; max-width:none; object-fit:contain; pointer-events:none; }
+.__dwb_root .scene .orb svg { position:absolute; inset:-8px; width:112px; height:112px; max-width:none; transform:rotate(-90deg); }
+.__dwb_root .card .event-option { border-top:1px solid var(--quiet); padding-top:10px; min-height:39px; }
+.__dwb_root[data-large=true] .shell[data-compact=true] .card { gap:8px; padding-block:12px; }
+.__dwb_root[data-large=true] .shell[data-compact=true] .grid button { padding-block:4px; }
+.__dwb_root .shell[data-compact=true] .scene { min-height:118px; }
+@container pearl (max-width:460px) {
+  .__dwb_root .head { padding:12px; gap:6px; }
+  .__dwb_root .head h2 { font-size:calc(var(--pearl-font,13px) + 4px); }
+  .__dwb_root .nav { margin-inline:12px; }
+  .__dwb_root .body, .__dwb_root footer { padding-inline:12px; }
+  .__dwb_root .card { padding:13px; }
+  .__dwb_root .grid, .__dwb_root .inline, .__dwb_root .line { gap:6px; }
+  .__dwb_root .pixels { padding-inline:6px; }
+  .__dwb_root .grid button { padding-inline:4px; }
+  .__dwb_root footer .status.error { order:4; flex-basis:100%; }
+  .__dwb_root footer button.plain { margin-right:auto; }
+  .__dwb_root footer button:not(.plain) { min-width:60px; }
+}
+@container pearl (max-width:450px) {
+  .__dwb_root[data-large=true] .modes button svg { display:none; }
+  .__dwb_root[data-large=true] .nav button { grid-column:span 6; }
+  .__dwb_root[data-large=true] .line:has(input[type=range]) { display:grid; grid-template-columns:1fr; }
+}
+@container pearl (max-width:360px) {
+  .__dwb_root[data-large=true] .modes button { grid-column:span 12; }
+}
+@container pearl (max-width:385px) {
+  .__dwb_root .modes button svg { display:none; }
+  .__dwb_root .nav button { font-size:var(--pearl-meta,12px); }
   .__dwb_root .line:has(input[type=range]) { display:grid; grid-template-columns:1fr; }
   .__dwb_root .line:has(input[type=range]) .inline { width:100%; }
   .__dwb_root footer .status:not(:empty) { order:4; flex-basis:100%; }
-  .__dwb_root footer button.plain { margin-right:auto; }
-  .__dwb_root footer button:not(.plain) { min-width:64px; }
 }
-@container pearl (max-width:375px) {
+@container pearl (max-width:315px) {
   .__dwb_root .nav button { grid-column:span 6; }
-  .__dwb_root .modes button { grid-column:span 12; flex-direction:row; }
-  .__dwb_root .head .connection { font-size:12px; }
-  .__dwb_root .head { column-gap:6px; }
+  .__dwb_root .modes button { grid-column:span 12; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .__dwb_root *, .__dwb_root *::before { transition:none!important; animation:none!important; }
+  .__dwb_root *, .__dwb_root *::before, .__dwb_root *::after { transition:none!important; animation:none!important; }
   .__dwb_root :is(button,.card,.chip) { transform:none!important; }
 }
 `;
 
-    // ── Web Audio: synthesized process notification sounds ────────────────
-    // Three distinguishable cues, all built from short sine/triangle notes so
-    // they stay soft and never need an asset file:
-    //   success — two rising notes (880 -> 1320 Hz), bright and brief;
-    //   error   — two falling low notes (440 -> 300 Hz), dull and final;
-    //   waiting — the same pitch twice (1000 Hz), a polite "ping ping".
-    var SOUND_RECIPES = {
-      success: { type: "sine", peak: 0.30, notes: [{ f: 880, at: 0, dur: 0.09 }, { f: 1320, at: 0.10, dur: 0.17 }] },
-      error: { type: "triangle", peak: 0.26, notes: [{ f: 440, at: 0, dur: 0.13 }, { f: 300, at: 0.14, dur: 0.24 }] },
-      waiting: { type: "sine", peak: 0.24, notes: [{ f: 1000, at: 0, dur: 0.07 }, { f: 1000, at: 0.12, dur: 0.07 }] }
-    };
+    // The authenticated sound endpoint resolves the same built-in or imported WAV as the desktop player.
+    var playing = null, soundRequest = 0;
     var audioCtx = null;
     function acquireAudioContext() {
       if (audioCtx) return audioCtx;
@@ -443,40 +460,30 @@ window.__ModuleLoader__.load({
       }
       return audioCtx;
     }
-    function playSound(kind, volume) {
-      var recipe = SOUND_RECIPES[kind];
-      if (!recipe) return false;
+    async function playSound(kind, config, preview = false) {
+      var key = "petSound" + kind[0].toUpperCase() + kind.slice(1);
+      var volume = clamp(config.soundVolume * config[key+"Volume"], 0, 1);
+      if (!volume) return false;
       var ctx = acquireAudioContext();
       if (!ctx) return false;
+      var ticket = ++soundRequest;
       try {
-        if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-          var resumed = ctx.resume();
-          if (resumed && typeof resumed.catch === "function") resumed.catch(function () {});
-        }
-        var vol = clamp(volume === void 0 ? 0.5 : volume, 0, 1);
-        if (vol <= 0) return false;
-        var t0 = ctx.currentTime + 0.01;
-        var master = ctx.createGain();
-        master.gain.setValueAtTime(vol, t0);
-        master.connect(ctx.destination);
-        for (var i = 0; i < recipe.notes.length; i += 1) {
-          var note = recipe.notes[i];
-          var start = t0 + note.at;
-          var end = start + note.dur;
-          var osc = ctx.createOscillator();
-          var gain = ctx.createGain();
-          osc.type = recipe.type;
-          osc.frequency.setValueAtTime(note.f, start);
-          // Soft attack/release so the cue never clicks.
-          gain.gain.setValueAtTime(0, start);
-          gain.gain.linearRampToValueAtTime(recipe.peak, start + 0.012);
-          gain.gain.setValueAtTime(recipe.peak, end - 0.025);
-          gain.gain.linearRampToValueAtTime(0, end);
-          osc.connect(gain);
-          gain.connect(master);
-          osc.start(start);
-          osc.stop(end + 0.02);
-        }
+        if (ctx.state === "suspended") await ctx.resume();
+        var url = CONFIG_URL + "?sound=" + kind + (config[key+"File"] ? "" : "&builtin=1");
+        var response = await fetch(url, {cache:"no-store"});
+        if (!response.ok) return false;
+        var buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+        if (ticket !== soundRequest || !preview && !shouldChime(readConfig(), kind)) return true;
+        if (playing) playing.stop();
+        var source = ctx.createBufferSource();
+        var gain = ctx.createGain();
+        gain.gain.value = volume;
+        source.buffer = buffer;
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.onended = () => { if (playing === source) playing = null; };
+        source.start();
+        playing = source;
         return true;
       } catch (e) {
         console.error(LOG + " playSound failed:", errText(e));
@@ -484,6 +491,8 @@ window.__ModuleLoader__.load({
       }
     }
     function disposeAudio() {
+      ++soundRequest;
+      playing = null;
       var ctx = audioCtx;
       audioCtx = null;
       if (ctx && typeof ctx.close === "function") {
@@ -611,7 +620,7 @@ window.__ModuleLoader__.load({
       var best = null;
       for (var i = 0; i < eventList.length; i += 1) {
         var event = eventList[i];
-        if (!event || event.sound === false) continue;
+        if (!event) continue;
         var seq = num(event.seq, 0);
         if (seq <= floorSeq) continue;
         if (best === null || seq > num(best.seq, 0)) best = event;
@@ -651,7 +660,9 @@ window.__ModuleLoader__.load({
         var fresh = newestSound(events, lastSoundSeq);
         var kind = fresh ? eventKind(fresh) : STATE_SOUNDS[String(snapshot.state || "").toUpperCase()];
         lastSoundSeq = seq;
-        if (kind && shouldChime(config, kind)) playSound(kind, config.soundVolume);
+        var desktopPlays = state.desktopConnected && config.petEnabled && config.petSoundEnabled && kind &&
+          config["petSoundOn" + kind[0].toUpperCase() + kind.slice(1)];
+        if (!desktopPlays && fresh?.sound !== false && kind && shouldChime(config, kind)) void playSound(kind, config);
       } else if (seq < lastSoundSeq) {
         lastSoundSeq = seq;
       }
@@ -736,10 +747,28 @@ window.__ModuleLoader__.load({
     }
     function card(glyph, title, ...children) {
       return h("section", { className:"card", key:glyph },
-        h("h3", null, h("span", {className:"chip"}, icon(glyph, 28)), title), ...children);
+        h("h3", null, h("span", {className:"chip"}, icon(glyph, 17)), title), ...children);
     }
     function button(title, onClick, props, glyph) {
-      return h("button", Object.assign({type:"button", onClick}, props), glyph ? icon(glyph, 20) : null, title);
+      return h("button", Object.assign({type:"button", onClick}, props), glyph ? icon(glyph, 16) : null, title);
+    }
+
+    // Match ShellAnimator._frame_offset: the closed shell occupies the upper part of its sprite.
+    function centerSprite(img) {
+      var canvas = document.createElement("canvas");
+      var w = canvas.width = img.naturalWidth, h = canvas.height = img.naturalHeight;
+      var ctx = canvas.getContext("2d");
+      if (!ctx || !w || !h) return;
+      ctx.drawImage(img,0,0);
+      var data = ctx.getImageData(0,0,w,h).data;
+      var weight = 0, sx = 0, sy = 0;
+      for (var y = 0; y < h; y += 2) for (var x = 0; x < w; x += 2) {
+        var a = data[4*(y*w+x)+3];
+        if (a > 8) { weight += a; sx += x*a; sy += y*a; }
+      }
+      if (!weight) return;
+      var dx = ((w-1)/2-sx/weight)*100/w, dy = ((h-1)/2-sy/weight)*100/h;
+      img.style.transform = "translate("+dx+"%,"+dy+"%)";
     }
 
     // The preview only reads fixed desktop artwork. It never emits session events or sounds.
@@ -778,8 +807,8 @@ window.__ModuleLoader__.load({
         h("div", {className:"scene"}, frames === false ? button(t("retryPreview"), () => retry(attempt+1))
           : !frames ? t("loadingPreview") : h("div", {
             className:"orb" + (glow ? " glow" + (["blue","orange"].includes(shade) ? " pulse" : "") : ""),
-            style:{"--tone":tone, animationDuration:mode==="WAITING"?"850ms":"2200ms", filter:mode==="DISCONNECTED"?"grayscale(1) brightness(.75)":"none"}
-          }, h("img",{src:frames[frame], alt:t(mode.toLowerCase())}),
+            style:{"--tone":tone, "--beat":mode==="WAITING"?"850ms":"2200ms", filter:mode==="DISCONNECTED"?"grayscale(1) brightness(.75)":"none"}
+          }, h("img",{key:frame,src:frames[frame],onLoad:e=>centerSprite(e.currentTarget),alt:t(mode.toLowerCase())}),
           step && draft.petShowProgress ? h("svg",{viewBox:"0 0 112 112","aria-hidden":true},
             h("circle",{cx:56,cy:56,r:52,fill:"none",stroke:tone,strokeWidth:4,strokeLinecap:"round",pathLength:100,strokeDasharray:(step*20)+" 100"})) : null)),
         h("label",{className:"line"},h("span",null,t("simulate")),
@@ -789,6 +818,79 @@ window.__ModuleLoader__.load({
           h("select",{value:step,disabled:mode==="DISCONNECTED",onChange:e=>show(mode,Number(e.target.value))},
             [0,1,2,3,4,5].map(n => h("option",{key:n,value:n},n?n+"/5":t("noProgress"))))),
         h("div",{className:"inline equal"},button(t("walk"),walk),button(t("rewind"),()=>show("IDLE",0))));
+    }
+
+    // DSH embeds settings in a scrollable dialog, whose viewport is shorter than the window.
+    function fitSettings(body) {
+      var shell = body.parentElement;
+      var ancestors = [];
+      for (var parent = shell.parentElement.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+        ancestors.push(parent);
+      }
+      function fit() {
+        var hosts = ancestors.filter(el => /auto|scroll|hidden|clip/.test(getComputedStyle(el).overflowY));
+        var top = shell.getBoundingClientRect().top;
+        var height = window.innerHeight - Math.max(0,top) - (hosts.length ? 0 : 48);
+        for (var host of hosts) {
+          if (!host.clientHeight) continue;
+          var rect = host.getBoundingClientRect();
+          var padding = parseFloat(getComputedStyle(host).paddingBottom) || 0;
+          var space = rect.top + host.clientTop + host.clientHeight - top - host.scrollTop - padding;
+          if (space > 0) height = Math.min(height,space);
+        }
+        var value = Math.floor(height) + "px";
+        var compact = String(height < 740);
+        if (shell.dataset.compact !== compact) shell.dataset.compact = compact;
+        if (shell.style.getPropertyValue("--available") !== value) shell.style.setProperty("--available",value);
+      }
+      var frame = 0;
+      function schedule() {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(fit);
+      }
+      var observer = new ResizeObserver(schedule);
+      ancestors.forEach(host=>observer.observe(host));
+      window.addEventListener("resize",schedule);
+      fit();
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+        window.removeEventListener("resize",schedule);
+      };
+    }
+
+    function wheelMotion(body) {
+      var animation = 0, target = 0, last = 0;
+      var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+      function cancel() { cancelAnimationFrame(animation); animation = 0; }
+      function advance(time) {
+        var delta = target - body.scrollTop;
+        var factor = 1 - Math.exp(-Math.max(8,time-last)/47);
+        last = time;
+        if (Math.abs(delta)*factor < 1) { body.scrollTop = target; animation = 0; return; }
+        body.scrollTop += delta * factor;
+        animation = requestAnimationFrame(advance);
+      }
+      function wheel(e) {
+        if (e.ctrlKey || e.shiftKey || e.deltaX || !e.cancelable || reduced.matches ||
+            (e.deltaMode === 0 && Math.abs(e.deltaY) < 48) ||
+            e.target.closest("pre,select,input[type=number]")) { cancel(); return; }
+        var distance = e.deltaY * (e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? body.clientHeight : 1);
+        if (!distance || body.scrollHeight <= body.clientHeight) return;
+        e.preventDefault();
+        if (!animation || (target-body.scrollTop)*distance < 0) target = body.scrollTop;
+        target = clamp(target + distance,0,body.scrollHeight-body.clientHeight);
+        if (!animation) { last = performance.now(); animation = requestAnimationFrame(advance); }
+      }
+      body.addEventListener("wheel",wheel,{passive:false});
+      body.addEventListener("pointerdown",cancel);
+      body.addEventListener("keydown",cancel);
+      return () => {
+        cancel();
+        body.removeEventListener("wheel",wheel);
+        body.removeEventListener("pointerdown",cancel);
+        body.removeEventListener("keydown",cancel);
+      };
     }
 
     function createSettingsSection() {
@@ -805,6 +907,16 @@ window.__ModuleLoader__.load({
         var [systemDark, setDark] = react.useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
         var body = react.useRef(null);
         var ready = react.useRef(false);
+        var currentPage = react.useRef(page);
+        currentPage.current = page;
+        react.useLayoutEffect(() => {
+          if (body.current) return fitSettings(body.current);
+        }, [!!saved]);
+        react.useLayoutEffect(() => {
+          if (!body.current) return;
+          body.current.scrollTop = 0;
+          return wheelMotion(body.current);
+        }, [page,!!saved]);
         react.useEffect(() => {
           var media = window.matchMedia("(prefers-color-scheme: dark)");
           var update = () => setDark(media.matches);
@@ -824,19 +936,25 @@ window.__ModuleLoader__.load({
           });
           var off = onState(next => {
             if (!alive) return;
-            setState(next);
-            if (ready.current && next.config) setSaved(readConfig());
+            setState(prev => currentPage.current === 3 || prev?.version !== next.version ||
+              prev?.snapshot?.state !== next.snapshot?.state ? next : prev);
+            if (ready.current && next.config) {
+              var fresh = readConfig();
+              setSaved(prev => prev && CONFIG_KEYS.every(k=>prev[k] === fresh[k]) ? prev : fresh);
+            }
           });
           return () => { alive = false; off(); };
         }, [attempt]);
         react.useEffect(() => {
-          if (body.current) body.current.scrollTop = 0;
+          if (page === 3) setState(lastState);
           setNotice("");
         }, [page]);
 
         var draft = Object.assign({}, saved || CONFIG_DEFAULTS, edits);
         var dark = draft.settingsTheme === "dark" || (draft.settingsTheme === "system" && systemDark);
-        var root = {className:"__dwb_root", "data-dark":String(dark)};
+        var font = clamp(Math.round(draft.settingsFontSize),11,18);
+        var root = {className:"__dwb_root", "data-dark":String(dark), "data-large":String(font>14),
+          style:{"--pearl-font":font+"px","--pearl-meta":Math.max(11,font-1)+"px"}};
         if (!saved) return h("div",root,h("div",{className:"fallback",role:"status"},
           error ? t(error) : t("loading"),error ? button(t("retry"),()=>retry(attempt+1)) : null));
 
@@ -871,7 +989,7 @@ window.__ModuleLoader__.load({
         }
 
         function toggle(key, text, disabled) {
-          return h("label",{className:"line",key},h("span",null,text || t(key)),
+          return h("label",{className:key.startsWith("petSoundOn")?"line event-option":"line",key},h("span",null,text || t(key)),
             h("input",{type:"checkbox",role:"switch",checked:!!draft[key],disabled,
               onChange:e=>set(key,e.target.checked)}));
         }
@@ -881,41 +999,50 @@ window.__ModuleLoader__.load({
           var value = size ? normalizeSize(draft[key]) : Math.round(100*draft[key]);
           return h("div",{className:"line",key},h("span",null,text),
             h("div",{className:"inline"},
-              h("input",{type:"range",min,max,step:size?1:5,value,disabled,"aria-label":text,
+              h("input",{type:"range",min,max,step:1,value,disabled,"aria-label":text,
                 style:{"--fill":100*(value-min)/(max-min)+"%"},onChange:e=>set(key, Number(e.target.value)/(size?1:100))}),
               size ? h("label",{className:"pixels"},h("input",{type:"number",min,max,step:1,disabled,value:draft.petSize,
                 "aria-label":text+" px", onChange:e=>set(key,e.target.value),onKeyDown:e=>{ if(e.key==="Enter") e.currentTarget.blur(); },onBlur:e=>set(key,normalizeSize(e.target.value))}),"px")
                 : h("span",{className:"amount muted"},value+"%")));
         }
         var desktopOff = !draft.petEnabled;
-        var silent = desktopOff || !draft.petSoundEnabled;
+        var muted = !draft.enabled;
+        var silent = muted || desktopOff || !draft.petSoundEnabled;
         var kinds = ["Success","Error","Waiting"];
         var snap = state?.snapshot || {};
         var online = !!snap.state && snap.state !== "DISCONNECTED";
         function appearance() {
           return [
             card("palette",t("theme"),h("div",{className:"grid modes",role:"group","aria-label":t("theme")},
-              ["system","light","dark"].map(k=>button(t(k),()=>set("settingsTheme",k),{key:k,"aria-pressed":draft.settingsTheme===k},k)))),
+              ["system","light","dark"].map(k=>button(t(k),()=>set("settingsTheme",k),{key:k,"aria-pressed":draft.settingsTheme===k},k))),
+              h("label",{className:"line"},h("span",null,t("settingsFontSize")),
+                h("span",{className:"inline"},h("input",{type:"range",min:11,max:18,step:1,value:font,
+                  "aria-label":t("settingsFontSize"),"aria-valuetext":font+" px",style:{"--fill":100*(font-11)/7+"%"},
+                  onChange:e=>set("settingsFontSize",Number(e.target.value))}),
+                  h("span",{className:"amount muted"},font+" px")))),
             card("shell",t("display"),toggle("enabled"),toggle("petEnabled"),range("petSize",t("petSize"),desktopOff),
               ...["petShowLamp","petShowProgress","petShowBubble"].map(k => toggle(k,t(k),desktopOff)))
           ];
         }
+        async function listen(k) {
+          setError(await playSound(k.toLowerCase(),draft,true) ? "" : "silent");
+        }
         function sounds() {
           return [
-            card("sound",t("desktopSounds"),range("soundVolume",t("soundVolume")),
-              h("p",{className:"muted"},t("masterHint")),toggle("petSoundEnabled",null,desktopOff),
+            card("sound",t("desktopSounds"),range("soundVolume",t("soundVolume"),muted),
+              h("p",{className:"muted"},t("masterHint")),toggle("petSoundEnabled",null,muted || desktopOff),
               ...kinds.flatMap(k => {
                 var key="petSound"+k+"File";
                 var name=String(draft[key]||"").split(/[\\/]/).pop() || t("petSoundBuiltin");
                 return [toggle("petSoundOn"+k,t("soundOn"+k),silent),
-                  range("petSound"+k+"Volume",t("soundOn"+k)+t("eventVolume"),silent),
+                  range("petSound"+k+"Volume",t("soundOn"+k)+t("eventVolume"),muted),
                   h("div",{className:"inline",key},h("span",{className:"muted grow file",title:name},name),
-                    button(t("defaultSound"),()=>set(key,""),{disabled:silent || !draft[key],"aria-label":t("soundOn"+k)+" "+t("defaultSound")}))];
+                    button(t("defaultSound"),()=>set(key,""),{disabled:muted || !draft[key],"aria-label":t("soundOn"+k)+" "+t("defaultSound")}),
+                    button(t("preview"),()=>listen(k),{"aria-label":t("soundOn"+k)+" "+t("preview"),disabled:muted || !draft.soundVolume || !draft["petSound"+k+"Volume"]}))];
               }), h("p",{className:"muted"},t("petSoundFileHint"))),
-            card("bell",t("groupSound"),toggle("soundEnabled"),...kinds.map(k=>toggle("soundOn"+k,null,!draft.soundEnabled)),
-              h("div",{className:"inline wrap"},h("span",null,t("preview")),kinds.map(k=>button(t("preview"+k),()=>{
-                setError(playSound(k.toLowerCase(),draft.soundVolume)?"":"silent");
-              },{key:k,disabled:!draft.soundVolume}))))
+            card("bell",t("groupSound"),toggle("soundEnabled",null,muted),...kinds.map(k=>toggle("soundOn"+k,null,muted || !draft.soundEnabled)),
+              h("div",{className:"inline wrap"},h("span",null,t("preview")),kinds.map(k=>button(t("preview"+k),()=>listen(k),
+                {key:k,disabled:muted || !draft.soundVolume || !draft["petSound"+k+"Volume"]}))))
           ];
         }
         function advanced() {

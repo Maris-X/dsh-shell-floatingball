@@ -29,6 +29,10 @@ ICONS = {
     "bell": "M3 17 C6 14 5 12 6 8 C7 1 17 1 18 8 C19 12 18 14 21 17 Z M10 21 C11 22 13 22 14 21",
     "preview": "M22 12 C22 25 2 25 2 12 C2 -1 22 -1 22 12 Z M10 8 L16 12 L10 16 Z",
     "advanced": "M3 6 L8 6 M12 6 L21 6 M8 4 L12 4 L12 8 L8 8 Z M3 17 L13 17 M17 17 L21 17 M13 15 L17 15 L17 19 L13 19 Z",
+    "hide": "M3 12 L21 12",
+    "show": "M3 12 C7 3 17 3 21 12 C17 21 7 21 3 12 Z M15 12 C15 16 9 16 9 12 C9 8 15 8 15 12 Z",
+    "restart": "M4 10 C6 2 18 2 20 10 C23 20 9 24 5 16 M4 4 L4 10 L10 10",
+    "quit": "M12 2 L12 12 M6 5 C-2 12 4 22 12 22 C20 22 26 12 18 5",
     "activity": "M2 12 L7 12 L10 4 L14 20 L17 12 L22 12"
 }
 
@@ -70,7 +74,7 @@ def reduced_motion():
 def animate(widget, duration, callback):
     animation = QVariantAnimation(widget)
     animation.setDuration(duration)
-    animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
+    animation.setEasingCurve(QEasingCurve.Type.OutCubic)
     animation.setStartValue(0.)
     animation.setEndValue(1.)
     animation.valueChanged.connect(callback)
@@ -98,7 +102,7 @@ class Chip(QWidget):
         super().__init__()
         self.name = name
         self.zoom = 0.
-        self.setFixedSize(56, 56)
+        self.setFixedSize(28, 28)
 
     def paintEvent(self, event):
         c = self.window().colors
@@ -106,12 +110,12 @@ class Chip(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(c["well"]))
-        p.drawEllipse(self.rect())
+        p.drawRoundedRect(self.rect(), 8, 8)
         if self.underMouse():
             p.setBrush(QColor(99, 102, 241, 16))
-            p.drawEllipse(self.rect())
-        side = 28 * (1 + self.zoom * .1)
-        draw_icon(p, self.name, c["icon"], 28-side/2, 28-side/2, side)
+            p.drawRoundedRect(self.rect(), 8, 8)
+        side = 17 * (1 + self.zoom * .06)
+        draw_icon(p, self.name, c["icon"], 14-side/2, 14-side/2, side)
 
     def enterEvent(self, e):
         self.update()
@@ -121,37 +125,30 @@ class Chip(QWidget):
 
 
 class Card(QWidget):
-    """Reserve the lift in the wrapper so adjacent controls never reflow."""
+    """Keep large panels stationary while scrolling. Animate only the small glyph."""
     def __init__(self, title, icon):
         super().__init__()
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.wrap = QVBoxLayout(self)
-        self.wrap.setContentsMargins(0, 8, 0, 0)
+        self.wrap.setContentsMargins(0, 0, 0, 0)
         self.panel = QFrame()
         self.panel.setObjectName("surface")
         self.wrap.addWidget(self.panel)
-        self.effect = shadow(self)
         self.content = QVBoxLayout(self.panel)
-        self.content.setSpacing(24)
-        self.content.setContentsMargins(32, 32, 32, 32)
+        self.content.setSpacing(10)
+        self.content.setContentsMargins(18, 15, 18, 15)
         head = QHBoxLayout()
-        head.setSpacing(16)
+        head.setSpacing(9)
         self.chip = Chip(icon)
         head.addWidget(self.chip)
         label = QLabel(title)
         label.setObjectName("heading")
         head.addWidget(label, 1)
         self.content.addLayout(head)
-        self.motion = animate(self, 500, self.lift)
+        self.motion = animate(self, 175, self.lift)
 
     def lift(self, amount):
-        d = int(8 * amount)
-        self.wrap.setContentsMargins(0, 8-d, 0, d)
-        self.effect.setOffset(0, 12 + 12 * amount)
-        self.effect.setBlurRadius(32 + 16 * amount)
-        start = QColor(148, 163, 184, 64) if self.window().colors is LIGHT else QColor(11, 15, 37, 108)
-        self.effect.setColor(QColor(*(round(a + (b-a)*amount)
-                                      for a, b in zip(start.getRgb(), (99, 102, 241, 51)))))
+        # Avoid reflow and a full-panel blur on every animation frame.
         self.chip.zoom = amount
         self.chip.update()
 
@@ -169,10 +166,10 @@ class SoftButton(QPushButton):
         self.glyph = icon
         self.primary = primary
         self.plain = plain
-        self.setMinimumHeight(52)
+        self.setMinimumHeight(38)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.motion = animate(self, 300, self._lift)
+        self.motion = animate(self, 165, self._lift)
         self.effect = shadow(self) if elevated else None
         self.toggled.connect(self.refresh)
         self.pressed.connect(self.refresh)
@@ -180,10 +177,10 @@ class SoftButton(QPushButton):
         self.refresh()
 
     def sizeHint(self):
-        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + (44 if self.glyph else 32), 52)
+        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + (36 if self.glyph else 24), 38)
 
     def minimumSizeHint(self):
-        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 12, 52)
+        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 12, 38)
 
     def refresh(self):
         self._lift(self.motion.currentValue())
@@ -191,9 +188,9 @@ class SoftButton(QPushButton):
     def _lift(self, amount):
         if self.effect:
             self.effect.setEnabled(self.isEnabled() and not self.isDown() and (self.primary or self.isChecked()))
-            self.effect.setBlurRadius(24 + amount * 8)
-            self.effect.setOffset(0, 10 + amount * 8)
-            self.effect.setColor(QColor(99, 102, 241, int(64 + amount * 25)))
+            self.effect.setBlurRadius(10)
+            self.effect.setOffset(0, 3)
+            self.effect.setColor(QColor(99, 102, 241, 38))
         self.update()
 
     def enterEvent(self, e):
@@ -214,24 +211,28 @@ class SoftButton(QPushButton):
               else QColor(c["quiet"]) if not self.plain or v else QColor("transparent"))
         if not self.isEnabled():
             p.setOpacity(.5)
-        shift = 0 if down or reduced_motion() else 4*v
-        rect = QRectF(2, 5-shift, self.width()-4, self.height()-7)
+        if active and self.glyph:
+            fg, bg = c["link"], QColor(c["well"])
+        shift = 0 if down or reduced_motion() else v
+        rect = QRectF(2, 3-shift, self.width()-4, self.height()-5)
         if down and not reduced_motion():
             p.translate(rect.center())
             p.scale(.96, .96)
             p.translate(-rect.center())
-        p.setPen(QPen(QColor(c["focus"]), 3) if self.hasFocus() else Qt.PenStyle.NoPen)
+        p.setPen(QPen(QColor(c["focus"]), 2) if self.hasFocus() else Qt.PenStyle.NoPen)
         p.setBrush(bg)
-        p.drawRoundedRect(rect, 16, 16)
+        if active and self.glyph and not self.hasFocus():
+            p.setPen(QPen(QColor(c["icon"]), 1))
+        p.drawRoundedRect(rect, 9, 9)
         if down:
             p.setBrush(Qt.BrushStyle.NoBrush)
-            for i in range(8):
+            for i in range(4):
                 p.setPen(QPen(QColor(67, 56, 202, 65-i*8), 1.5))
-                p.drawRoundedRect(rect.adjusted(i, i, -i, -i), 16-i, 16-i)
+                p.drawRoundedRect(rect.adjusted(i, i, -i, -i), 9-i, 9-i)
         width = self.fontMetrics().horizontalAdvance(self.text())
-        if self.glyph and rect.width() >= width + 36:
-            draw_icon(p, self.glyph, fg, rect.center().x() - (width+28)/2, rect.center().y()-10, 20)
-            rect.adjust(28, 0, 0, 0)
+        if self.glyph and rect.width() >= width + 26:
+            draw_icon(p, self.glyph, fg, rect.center().x() - (width+22)/2, rect.center().y()-8, 16)
+            rect.adjust(22, 0, 0, 0)
         p.setPen(QColor(fg))
         p.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.text())
 
@@ -241,7 +242,7 @@ class Switch(QCheckBox):
         super().__init__(label)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.motion = animate(self, 300, lambda _: self.update())
+        self.motion = animate(self, 165, lambda _: self.update())
         self.toggled.connect(self._toggle)
 
     def _toggle(self, on):
@@ -251,10 +252,10 @@ class Switch(QCheckBox):
             self.motion.stop()
             self.motion.setStartValue(float(on))
             self.motion.setEndValue(float(on))
-            self.motion.setCurrentTime(300)
+            self.motion.setCurrentTime(self.motion.duration())
 
     def sizeHint(self):
-        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 72, 32)
+        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 54, 28)
 
     def minimumSizeHint(self):
         return self.sizeHint()
@@ -270,11 +271,13 @@ class Switch(QCheckBox):
             p.setOpacity(.55)
         p.setPen(QColor(c["ink"]))
         p.drawText(self.rect(), Qt.AlignmentFlag.AlignVCenter, self.text())
-        x = self.width()-52
-        y = (self.height()-24)/2
-        p.setPen(QPen(QColor(c["focus"]), 3) if self.hasFocus() else Qt.PenStyle.NoPen)
-        p.setBrush(QColor(PRIMARY if self.isChecked() else c["track"]))
-        p.drawRoundedRect(QRectF(x, y, 48, 24), 12, 12)
+        x = self.width()-38
+        y = (self.height()-20)/2
+        p.setPen(QPen(QColor(c["focus"]), 2) if self.hasFocus() else Qt.PenStyle.NoPen)
+        v = self.motion.currentValue()
+        a, b = QColor(c["track"]), QColor(PRIMARY)
+        p.setBrush(QColor(*(round(x + (y-x)*v) for x, y in zip(a.getRgb(), b.getRgb()))))
+        p.drawRoundedRect(QRectF(x, y, 36, 20), 10, 10)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor("#ffffff"))
-        p.drawEllipse(QRectF(x+3+24*self.motion.currentValue(), y+3, 18, 18))
+        p.drawEllipse(QRectF(x+3+16*v, y+3, 14, 14))

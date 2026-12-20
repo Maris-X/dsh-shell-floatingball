@@ -20,7 +20,7 @@
 
 > **安装前请先核对 DeepSeek Harness（DSH）版本。**
 >
-> - **v1.1.2 开发版** 要求 DSH `^0.3.0-rc.2`，隔离测试使用 `0.3.0-rc.3`。需配套 v1.1.2 桌面包，尚未发布时请使用本地配套包或从源码构建。
+> - **v1.1.6 开发版** 要求 DSH `^0.3.0-rc.2`，隔离测试使用 `0.3.0-rc.4`。需配套 v1.1.6 桌面包，尚未发布时请使用本地配套包或从源码构建。
 > - **v1.1.1** 要求 DSH `^0.3.0-rc.2`，在 `0.3.0-rc.3` 上做了隔离测试。请搭配 v1.1.1 桌面包，旧版无法识别主动退出。
 > - **v1.1.0** 要求 DSH `^0.3.0-rc.2`，实测宿主为 `0.3.0-rc.2`。
 > - **v1.0.3 及更早版本**：适用于 DSH `>=0.2.0-rc.2 <0.3.0-rc.1`。在 DSH `0.3.0-rc.2` 上，旧球可能一直呈灰色、显示「未连接」。
@@ -83,7 +83,7 @@
 
 ## 快速开始
 
-**版本要求**　插件 v1.1.2 要求 DSH `^0.3.0-rc.2`。如果安装源仍提供旧版，请先核对本文顶部的兼容范围。
+**版本要求**　插件 v1.1.6 要求 DSH `^0.3.0-rc.2`。如果安装源仍提供旧版，请先核对本文顶部的兼容范围。
 
 桌面球（75 MB 的二进制）会在插件第一次启动时自己下载，你不用手动放文件。
 下面三条路挑一条，效果完全一样。
@@ -93,7 +93,7 @@
 把下面这段话整段复制给你正在用的 AI 助手（DSH 里的、Claude、ChatGPT 都行），它会照着做完：
 
 > 帮我在 DeepSeek Harness（DSH）里安装插件 `dsh-shell-floatingball`：
-> 先检查 DSH 和待安装插件的版本。v1.1.0 至 v1.1.2 要求 DSH `^0.3.0-rc.2`，v1.0.3 及更早版本要求 `>=0.2.0-rc.2 <0.3.0-rc.1`。不兼容时请停止并提示我。
+> 先检查 DSH 和待安装插件的版本。v1.1.0 至 v1.1.6 要求 DSH `^0.3.0-rc.2`，v1.0.3 及更早版本要求 `>=0.2.0-rc.2 <0.3.0-rc.1`。不兼容时请停止并提示我。
 > 打开 DSH → 插件 → 添加插件，粘贴包名 `dsh-shell-floatingball` 安装；
 > 装完重启一次 DSH，然后确认三件事——设置页里出现「珍珠贝悬浮球」分组、
 > 桌面上出现珍珠贝悬浮球、左键打开状态面板不再显示「未连接」。
@@ -143,7 +143,7 @@ dsh plugin --profile <你的 profile> add github:Maris-X/dsh-shell-floatingball
 
 公司网络拦 GitHub、下载超时之类的情况，手动放一次就行（放好之后插件不会再下载）：
 
-1. 打开 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases)，插件 v1.1.2 请下载 `dsh-shell-floatingball-v1.1.2-win64.zip`。若附件尚未发布，请勿用旧包替代。
+1. 打开 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases)，插件 v1.1.6 请下载 `dsh-shell-floatingball-v1.1.6-win64.zip`。若附件尚未发布，请勿用旧包替代。
 2. 解压出来的 `DSH珍珠贝悬浮球\` 整个文件夹放到
    `<DSH 安装目录>\profiles\<profile>\vendor\dsh-shell-floatingball\desktop-pet\dist\`（没有 `dist` 就建一个）
 3. 重启 DSH
@@ -168,10 +168,9 @@ dsh plugin --profile <你的 profile> add github:Maris-X/dsh-shell-floatingball
 
 - **拖动**：按住球体拖，位置自动记住（换分辨率会自动拉回屏幕内）
 - **左键单击**：打开状态面板（当前状态、DSH 端口、进度）
-- **右键**：常用开关、设置、隐藏、退出
-- **托盘图标**支持显示、隐藏、设置和退出。
-- **退出悬浮球**后，桌面球会保持关闭，网页端仍可用。想在本次运行中恢复，请在 DSH 设置中关闭再打开“启用桌面悬浮球”。保持该选项开启时，下次启动 DSH 会自动显示桌面球。
-- **设置**：右键 → 设置…，改完保存会立刻回写给插件，也同步到 DSH 设置页
+- **右键悬浮球或托盘图标**都可以选择“设置”、“隐藏”、“重启”、“退出”。隐藏后，在托盘菜单中点“显示”即可恢复。
+- **退出悬浮球**后，桌面球会保持关闭，网页端仍可用。想在本次运行中恢复，请在 DSH 设置中关闭再打开“启用悬浮球”。保持该选项开启时，下次启动 DSH 会自动显示桌面球。
+- **设置**：右键 → 设置，改完保存会立刻回写给插件，也同步到 DSH 设置页
 
 ## 状态与配色
 
@@ -193,11 +192,15 @@ dsh plugin --profile <你的 profile> add github:Maris-X/dsh-shell-floatingball
 
 ![三种状态](docs/images/states.png)
 
-桌面球右键“设置”和 DSH 侧栏“珍珠贝悬浮球”都提供“外观”、“声音”、“状态预览”、“高级”四页。默认跟随系统，也可选择固定浅色或深色。主题只影响这两个设置界面，保存后两端同步。点击“恢复默认”可先预览，点击“取消”放弃改动。
+桌面球右键“设置”和 DSH 侧栏“珍珠贝悬浮球”都提供“外观”、“声音”、“状态预览”、“高级”四页。默认跟随系统，也可选择固定浅色或深色。主题同时应用于两个设置界面、悬浮球和托盘的右键菜单，保存后同步。点击“恢复默认”可先预览，点击“取消”放弃改动。
 
-本地音频的选择与试听保留在桌面端。进程提示音在 DSH 端试听。两端都能调整开关、音量、球径与显示效果，并可模拟状态和进度。
+“启用提示音”控制桌面和 DSH 进程的自动提示音。静音时，悬浮球仍会显示状态、进度和气泡。
 
-<img src="docs/images/settings-light-v1.1.2.png" alt="DSH 浅色设置页" width="390"> <img src="docs/images/settings-dark-v1.1.2.png" alt="桌面深色设置页" width="390">
+“启用悬浮球”控制桌面球的启动和关闭。只想听声音时，关闭此项，在“声音”页保持“启用进程提示音”开启，并保持 DSH 客户端运行。
+
+在桌面端导入并保存音效后，两端试听和通知共用相同的 WAV 文件。总音量和分项音量按 1% 调整，实际音量为两者的乘积。同时启用两种提示音时，已连接的桌面球优先播放，DSH 负责桌面端未启用的事件以及关闭桌面球后的提醒。两端都能调整开关、音量、球径与显示效果，并可模拟状态和进度。
+
+<img src="docs/images/settings-light-v1.1.6.png" alt="DSH 浅色设置页" width="390"> <img src="docs/images/settings-dark-v1.1.6.png" alt="桌面深色设置页" width="390">
 
 ## 配置
 
@@ -207,23 +210,25 @@ dsh plugin --profile <你的 profile> add github:Maris-X/dsh-shell-floatingball
 - id: pearl-shell
   name: dsh-shell-floatingball
   config:
-    enabled: true              # 总开关
+    enabled: true              # 启用提示音
+    petEnabled: true           # 启用悬浮球
     includeSubagents: false    # 子代理会话是否也算
     activeWindowMs: 300000     # 完成/出错后保留显示多久（0 = 立即回静息）
     debugLog: true             # 保留最近 100 条事件，排查用
 ```
 
-桌面球相关（全部 25 个键见 [INSTALL.md](INSTALL.md) 的「配置项全表」）：
+桌面球相关（全部 26 个键见 [INSTALL.md](INSTALL.md) 的「配置项全表」）：
 
 | 键 | 默认 | 说明 |
 | :--- | :--- | :--- |
+| `settingsFontSize` | `13` | 设置正文字号，11–18 px，步进 1 px，两端同步 |
 | `settingsTheme` | `system` | 设置界面主题，可选 `system`、`light` 和 `dark` |
 | `petEnabled` | `true` | 显示桌面球 |
 | `petSize` | `70` | 直径，28~256，1px 一步 |
 | `petShowLamp` | `true` | 状态光晕 |
 | `petShowProgress` | `true` | 任务进度环 |
 | `petShowBubble` | `true` | 气泡提示 |
-| `petSoundEnabled` | `true` | 状态提示音总开关 |
+| `petSoundEnabled` | `true` | 桌面提示音开关 |
 | `petSoundOnSuccess` / `OnError` / `OnWaiting` | `true` | 三种音效分别开关 |
 | `petSoundSuccessVolume` / `ErrorVolume` / `WaitingVolume` | `1` | 每种音效自己的音量（再乘总音量） |
 | `petSoundSuccessFile` / `ErrorFile` / `WaitingFile` | `""` | 自定义音效路径（空 = 内置） |
@@ -251,7 +256,7 @@ dsh plugin --profile <你的 profile> add github:Maris-X/dsh-shell-floatingball
 - **球径改很大时会糊**。素材基准是 105px，130px 以上是放大出来的；想更清晰得按新尺寸重渲。
 - **请让 DSH 启动桌面球**。宿主直接传入当前端口和专用密钥，托管模式不会扫描其它端口。单独双击 EXE 无法取得该密钥。
 - **桌面球不在 git 里**。75 MB 的二进制放 Release，源码在 `desktop-pet/`，要自己打包看[从源码构建](#从源码构建)。
-- **提示音用的是 winsound**。自定义音效会被转成 44.1kHz 单声道 WAV，并统一对齐到 -19.5 LUFS（三个内置音效也是这个响度）。
+- 桌面提示音使用 winsound，DSH 使用 Web Audio 解码同一音频。自定义音效会被转成 44.1kHz 单声道 WAV，并统一对齐到 -19.5 LUFS（三个内置音效也是这个响度）。
 
 ## 从源码构建
 

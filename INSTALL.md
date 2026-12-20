@@ -7,7 +7,7 @@
 
 ## 一、安装插件本体
 
-插件 **v1.1.2** 要求 DSH `^0.3.0-rc.2`，本次隔离测试使用 `0.3.0-rc.3`。旧版插件的适用范围见 [README](README.md)。
+插件 **v1.1.6** 要求 DSH `^0.3.0-rc.2`，本次隔离测试使用 `0.3.0-rc.4`。旧版插件的适用范围见 [README](README.md)。
 
 ### 0. 最省事的方式（推荐）
 
@@ -76,7 +76,7 @@ v1.1.0 对 `/state` 和 `/config` 启用认证。未登录、无专用凭据的�
 
 ### 方式 A：用打包好的（推荐给只是试试的人）
 
-1. 插件 v1.1.2 请从 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases) 下载 `dsh-shell-floatingball-v1.1.2-win64.zip`，没有对应附件时不要用旧包代替。
+1. 插件 v1.1.6 请从 [Releases](https://github.com/Maris-X/dsh-shell-floatingball/releases) 下载 `dsh-shell-floatingball-v1.1.6-win64.zip`，没有对应附件时不要用旧包代替。
 2. 解压到 `...\vendor\dsh-shell-floatingball\desktop-pet\dist\DSH珍珠贝悬浮球\`
 3. 重启 DSH，让宿主启动桌面球并传入专用凭据。
 
@@ -124,8 +124,9 @@ python pet.py
 
 | 键 | 类型 | 默认 | 说明 |
 |---|---|---|---|
+| `settingsFontSize` | 11–18 | `13` | 两端设置界面正文字号，单位为 px |
 | `settingsTheme` | string | `system` | 两端设置界面共用，支持 `system`、`light` 和 `dark` |
-| `enabled` | bool | `true` | 总开关，关掉后球停摆（`/state` 仍可访问） |
+| `enabled` | bool | `true` | 启用提示音，统一控制桌面和 DSH 进程提示音，静音时仍更新任务状态 |
 | `soundEnabled` | bool | `true` | DSH 进程提示音开关 |
 | `soundVolume` | 0~1 | `0.6` | 提示音总音量 |
 | `soundOnSuccess` | bool | `true` | 完成时响 |
@@ -151,7 +152,7 @@ python pet.py
 | `petSoundWaitingFile` | string | `""` | 自定义等待音 |
 
 自定义音效直接从桌面球右键设置页「选择…」挑文件即可：桌面球会用 ffmpeg（如果在 PATH 里）
-转成 WAV 并归一化到 -19.5 LUFS，然后拷进 `sounds/custom/`。
+转成 WAV 并归一化到 -19.5 LUFS，然后拷进 `sounds/custom/`。保存后两端共用音频，按 1% 调整音量。DSH 仅从插件音效目录读取音频，导入文件缺失时回退到内置 WAV。
 
 ---
 
