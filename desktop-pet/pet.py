@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPointF, QRectF, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -51,6 +51,9 @@ from sound import SoundPlayer
 # 与 index.js 的进程管理约定一致。独立启动时仍使用普通退出和本地重启。
 EXIT_USER_QUIT = 42
 EXIT_USER_RESTART = 43
+
+EDGE_IDLE_MS = 3000
+EDGE_NOTICE_MS = 4000
 
 # 重启时传给新进程的参数：让它知道「别因为互斥量已被占用就退出，等一会儿再接管」。
 RESTART_FLAG = "--restart"
@@ -197,6 +200,18 @@ class WhaleBall(QWidget):
         self._grab = QPoint()
         self._press_pos = QPoint()
 
+        self.setMouseTracking(True)
+        self._edge_idle = QTimer(self)
+        self._edge_idle.setSingleShot(True)
+        self._edge_idle.setInterval(EDGE_IDLE_MS)
+        self._edge_notice_pending = False
+        self._edge_idle.timeout.connect(self._tuck_edge)
+        self._edge_slide = QVariantAnimation(self)
+        self._edge_slide.valueChanged.connect(self._set_edge_progress)
+        self._edge_slide.finished.connect(self._edge_finished)
+        self._edge_progress = 0.0
+        self._edge_offset = QPoint()
+
         # 动画 30fps
         self._anim = QTimer(self)
         self._anim.timeout.connect(self._tick)
@@ -232,10 +247,16 @@ class WhaleBall(QWidget):
             app = QGuiApplication.instance()
             if app is None:
                 return
+            for screen in app.screens():
+                self._watch_work_area(screen)
+            app.screenAdded.connect(self._watch_work_area)
             for signal in (app.primaryScreenChanged, app.screenAdded, app.screenRemoved):
                 signal.connect(self._on_screens_changed)
         except Exception as e:
             _log_exc("watch screens failed", e)
+
+    def _watch_work_area(self, screen):
+        screen.availableGeometryChanged.connect(self._on_screens_changed)
 
     # ── 托盘：隐藏球之后还能找回来 ──
     def _setup_tray(self) -> None:
@@ -355,7 +376,8 @@ class WhaleBall(QWidget):
             # 2026-11-01 实测：pet-config.json 存着 x=2486，而屏幕只有 1707 宽。
             self._snap_back_into_screen()
             return
-        size = self._size
+        # 首次启动留出空隙，只有放在边缘的球才会自动收起。
+        size = self.width()
         margin = 24
         mapping = {
             "right-bottom": (geo.right() - size - margin, geo.bottom() - size - margin),
@@ -365,6 +387,7 @@ class WhaleBall(QWidget):
         }
         x, y = mapping.get(self.cfg.position, mapping["right-bottom"])
         self.move(int(x), int(y))
+        self._snap_back_into_screen()
 
     def _on_screens_changed(self, *_args) -> None:
         """显示器增删 / 主屏切换 / 分辨率变化时，把球拉回可见区域。
@@ -372,7 +395,9 @@ class WhaleBall(QWidget):
         不监听这个的话，拔掉副屏球就留在屏幕外了，只能手动改配置或重启。
         """
         try:
+            self._reset_edge()
             self._snap_back_into_screen()
+            self._arm_edge()
         except Exception as e:
             _log_exc("screens changed failed", e)
 
@@ -394,7 +419,12 @@ class WhaleBall(QWidget):
         if self._push_result is not None:
             ok, self._push_result = self._push_result, None
             self._finish_push(ok)
-        self._handle_sound()
+        new_event = self._handle_sound()
+        # IDLE 是会话过期后的占位。首次同步、断线重连和普通进度刷新都不提醒。
+        # 多任务时，另一个会话的完成/出错/待确认事件可能不改变当前主状态。
+        if (self._last_state and self._last_state != "DISCONNECTED" and state != "DISCONNECTED"
+                and (new_event or (state != self._last_state and state != "IDLE"))):
+            self._notify_edge()
         self._refresh_panel_if_needed()
         self._last_state = state
         self.update()
@@ -448,19 +478,19 @@ class WhaleBall(QWidget):
             _log_exc("remote config failed", e)
 
     # ── 提示音 ──
-    def _handle_sound(self) -> None:
-        """比较 soundSeq：变大才响，避免重复。"""
+    def _handle_sound(self) -> bool:
+        """返回是否收到新任务事件。静音只影响播放，不影响视觉提醒。"""
         try:
             seq = int(self.client.latest.get("soundSeq") or 0)
         except (TypeError, ValueError):
-            return
+            return False
         if self._seen_sound_seq is None:
             # 首次只记录基线，不补响历史事件
             self._seen_sound_seq = seq
-            return
+            return False
         if seq <= self._seen_sound_seq:
             self._seen_sound_seq = seq
-            return
+            return False
         self._seen_sound_seq = seq
         # 取最新一条事件决定音色
         events = self.client.latest.get("events") or []
@@ -478,6 +508,7 @@ class WhaleBall(QWidget):
             self._sound.play(kind)
         # 静音仍展示任务气泡
         self.show_bubble()
+        return True
 
     def _sync_sound_config(self) -> None:
         """把配置里的音效开关/音量/自定义文件喂给播放器。
@@ -517,6 +548,23 @@ class WhaleBall(QWidget):
     # ── 绘制 ──
     def paintEvent(self, _ev) -> None:
         p = QPainter(self)
+        progress = self._edge_progress
+        if not progress:
+            self._paint_ball(p)
+            return
+
+        # 先合成再淡出，避免多层透明度叠加，也避免影响序列帧自己的混合模式。
+        dpr = self.devicePixelRatioF()
+        layer = QPixmap(self.size() * dpr)
+        layer.setDevicePixelRatio(dpr)
+        layer.fill(Qt.GlobalColor.transparent)
+        with QPainter(layer) as brush:
+            self._paint_ball(brush)
+        p.setOpacity(1.0 - 0.60 * max(0.0, progress))
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.drawPixmap(QPointF(self._edge_offset) * progress, layer)
+
+    def _paint_ball(self, p):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
         state = self.client.state if self.cfg.enabled else "IDLE"
@@ -566,7 +614,7 @@ class WhaleBall(QWidget):
         # 半径取到窗口边界，alpha 在边界前已降到 0，不会被窗口切出硬边。
         # 「显示状态光晕」开关关掉时这层不画，但珍珠该亮还是亮（状态还得看得出来）。
         if self.cfg.show_lamp:
-            art.draw_glow(p, accent, glow_a, cx, cy, total / 2.0)
+            art.draw_glow(p, accent, glow_a * (1.0 - max(0.0, self._edge_progress)), cx, cy, total / 2.0)
 
         # ── 2) 圆形球体白底（断连时用灰底，见 shell.draw_ball_face）──
         shell.draw_ball_face(p, cx, cy, ball_r, disabled)
@@ -621,10 +669,15 @@ class WhaleBall(QWidget):
     # ── 跟随：球一动，面板/气泡跟着走 ──
     def moveEvent(self, ev) -> None:
         super().moveEvent(ev)
+        if not self._dragging:
+            self._reset_edge()
+            self._arm_edge()
         self._sync_floating_windows()
 
     def resizeEvent(self, ev) -> None:
         super().resizeEvent(ev)
+        self._reset_edge()
+        self._arm_edge()
         self._sync_floating_windows()
 
     def _sync_floating_windows(self, refresh: bool = False) -> None:
@@ -650,27 +703,137 @@ class WhaleBall(QWidget):
         except Exception:
             pass
 
+    # 只平移绘制层。窗口始终留在本屏工作区，托盘、保存位置和相邻屏幕都不受影响。
+    @staticmethod
+    def _nearest_edge(frame, work):
+        return min(
+            (frame.left() - work.left(), -1, 0),
+            (work.right() - frame.right(), 1, 0),
+            (frame.top() - work.top(), 0, -1),
+            (work.bottom() - frame.bottom(), 0, 1),
+            key=lambda edge: edge[0],
+        )
+
+    def _arm_edge(self, delay_ms=EDGE_IDLE_MS):
+        if self.isVisible() and not self._dragging and self._edge_offset.isNull():
+            # 鼠标经过可以延后收起，不缩短已开始的提醒。
+            if self._edge_idle.remainingTime() <= delay_ms:
+                self._edge_idle.start(delay_ms)
+
+    def _notify_edge(self):
+        if not self.cfg.enabled or not self.isVisible() or self._dragging:
+            return
+        if self._edge_offset.isNull():
+            # 已展开时只延长停留，不重复弹跳。
+            self._arm_edge(EDGE_NOTICE_MS)
+            return
+        self._edge_notice_pending = True
+        self._reveal_edge()
+
+    def _reveal_edge(self):
+        slide = self._edge_slide
+        if slide.state() == slide.State.Stopped or slide.endValue() == 1.0:
+            self._slide_edge(False)
+
+    def _reset_edge(self):
+        self._edge_idle.stop()
+        self._edge_slide.stop()
+        self._edge_notice_pending = False
+        self._edge_offset = QPoint()
+        self._edge_progress = 0.0
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.update()
+
+    def _tuck_edge(self):
+        if not self.isVisible() or self._dragging or not self._edge_offset.isNull():
+            return
+        if any(w is not None and w.isVisible() for w in (self._menu, self._panel, self._settings_dlg)):
+            return
+        frame = self.frameGeometry()
+        screen = QGuiApplication.screenAt(frame.center()) or self.screen()
+        gap, dx, dy = self._nearest_edge(frame, screen.availableGeometry())
+        if abs(gap) > 1:
+            return
+        # 按球面而非含光晕的窗口计算露出量，小球也要能点到。
+        visible = round(self._size * 0.60)
+        travel = round((self.width() + self._size) / 2 - visible)
+        self._edge_idle.stop()
+        self._edge_offset = QPoint(dx * travel, dy * travel)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._slide_edge(True)
+
+    def _slide_edge(self, tuck):
+        from soft_ui import reduced_motion
+
+        slide = self._edge_slide
+        slide.stop()
+        start = self._edge_progress
+        end = 1.0 if tuck else 0.0
+        if reduced_motion() or start == end:
+            self._set_edge_progress(end)
+            self._edge_finished()
+            return
+        curve = QEasingCurve(QEasingCurve.Type.InOutCubic if tuck else QEasingCurve.Type.OutBack)
+        if not tuck:
+            curve.setOvershoot(1.15)
+        slide.setEasingCurve(curve)
+        slide.setDuration(360 if tuck else max(160, round(420 * start)))
+        slide.setStartValue(start)
+        slide.setEndValue(end)
+        slide.start()
+
+    def _set_edge_progress(self, value):
+        self._edge_progress = value
+        self.update()
+
+    def _edge_finished(self):
+        if self._edge_progress == 0.0:
+            delay = EDGE_NOTICE_MS if self._edge_notice_pending else EDGE_IDLE_MS
+            self._reset_edge()
+            self._arm_edge(delay)
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self._arm_edge()
+
+    def hideEvent(self, ev):
+        self._dragging = False
+        self._reset_edge()
+        super().hideEvent(ev)
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.Type.Hide:
+            self._arm_edge()
+        return super().eventFilter(obj, ev)
+
     # ── 交互 ──
     def mousePressEvent(self, ev: QMouseEvent) -> None:
         if ev.button() == Qt.MouseButton.LeftButton:
+            self._edge_idle.stop()
+            if not self._edge_offset.isNull():
+                # 收起过程中也可以反向展开。这次松手不打开面板，也不保存位置。
+                self._reveal_edge()
+                ev.accept()
+                return
             self._dragging = True
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             self._press_pos = self.pos()
             self._grab = ev.globalPosition().toPoint() - self.frameGeometry().topLeft()
         elif ev.button() == Qt.MouseButton.RightButton:
-            # 右键不开拖动，只用于打开设置
+            self._edge_idle.stop()
             ev.accept()
 
     def mouseMoveEvent(self, ev: QMouseEvent) -> None:
         if not self._dragging:
+            self._arm_edge()
             return
-        target = ev.globalPosition().toPoint() - self._grab
-        # 边界回弹：不允许球被拖出屏幕可用区
-        self.move(self._clamped_point(target))
+        pointer = ev.globalPosition().toPoint()
+        # 用指针选择屏幕，避免窗口左上角先跨过两屏接缝。
+        self.move(self._clamped_point(pointer - self._grab, QGuiApplication.screenAt(pointer)))
 
-    def _clamped_point(self, pt: QPoint) -> QPoint:
+    def _clamped_point(self, pt: QPoint, screen=None) -> QPoint:
         """把目标坐标夹到当前屏幕的可用区内（考虑任务栏）。"""
-        scr = QGuiApplication.screenAt(pt) or self.screen() or QGuiApplication.primaryScreen()
+        scr = screen or QGuiApplication.screenAt(pt) or self.screen() or QGuiApplication.primaryScreen()
         geo = scr.availableGeometry() if scr else None
         if geo is None:
             return pt
@@ -684,12 +847,18 @@ class WhaleBall(QWidget):
         """松手/改尺寸后把球拉回屏幕内。"""
         cur = self.pos()
         fixed = self._clamped_point(cur)
+        frame = self.frameGeometry()
+        frame.moveTopLeft(fixed)
+        screen = QGuiApplication.screenAt(frame.center()) or self.screen()
+        gap, dx, dy = self._nearest_edge(frame, screen.availableGeometry())
+        if 0 < gap <= 10:
+            fixed += QPoint(dx * gap, dy * gap)
         if fixed != cur:
             self.move(fixed)
 
     def mouseReleaseEvent(self, ev: QMouseEvent) -> None:
         if ev.button() == Qt.MouseButton.RightButton:
-            # 右键：弹出功能菜单（含开关、设置、隐藏、退出）
+            # 贴边收起后仍可直接打开右键菜单。
             if not self._dragging:
                 self._show_menu(ev.globalPosition().toPoint())
             return
@@ -697,6 +866,7 @@ class WhaleBall(QWidget):
             return
         was_dragging = self._dragging
         self._dragging = False
+        self._arm_edge()
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         if not was_dragging:
             return
@@ -718,6 +888,7 @@ class WhaleBall(QWidget):
 
             if self._panel is None:
                 self._panel = StatusPanel(self.cfg, self)
+                self._panel.installEventFilter(self)
             self._panel.refresh(self.client)
             self._panel.show_near(self.mapToGlobal(QPoint(0, 0)), self.width(), self.height())
             self._last_panel_sig = self._panel_signature()
@@ -744,6 +915,7 @@ class WhaleBall(QWidget):
                                 ("重启", self._restart_app), ("退出", self._quit_app)):
             menu.addAction(title).triggered.connect(callback)
         menu.aboutToShow.connect(self._prepare_menu)
+        menu.aboutToHide.connect(self._arm_edge)
         return menu
 
     def _prepare_menu(self) -> None:
@@ -806,6 +978,7 @@ class WhaleBall(QWidget):
 
     def _on_settings_closed(self, _result: int) -> None:
         self._settings_dlg = None
+        self._arm_edge()
 
     # ── 把本机改动写回插件 ──
     def _push_config(self, fresh: bool = False) -> None:

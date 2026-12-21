@@ -1319,10 +1319,10 @@ const EXIT_USER_RESTART = 43;
 // npm / GitHub 装法只带插件本体（几十 KB），75 MB 的 PyInstaller 产物不在包里。
 // 第一次启动发现 exe 缺失就从 Releases 拉一份、解压到 desktop-pet/dist/，
 // 这样用户只需要「装插件」这一条命令。
-// 协议 7 同步设置界面字号。
-const PET_BUNDLE_VERSION = "1.1.6";
+// 协议 9 对应支持贴边任务提醒的桌面包。
+const PET_BUNDLE_VERSION = "1.1.8";
 // 与资源包一起更新。校验失败时不得解压覆盖原安装或启动下载的程序。
-const PET_BUNDLE_SHA256 = "d5fd1d50bc8affd98204f9de4bcada1d95d365c1a1e3c8da2d08415d35e4b79d";
+const PET_BUNDLE_SHA256 = "ea3e205ae08d9025ccba93310cc71b74f193bd76512c10b36e99f12553a5d1ac";
 const PET_BUNDLE_URL = "https://github.com/Maris-X/dsh-shell-floatingball/releases/download/"
 	+ `v${PET_BUNDLE_VERSION}/dsh-shell-floatingball-v${PET_BUNDLE_VERSION}-win64.zip`;
 
@@ -1523,7 +1523,7 @@ function resolvePetExe() {
 		try {
 			if (!statSync(candidate).isFile()) continue;
 			const protocol = join(dirname(candidate), "_internal", "pet-protocol.txt");
-			if (readFileSync(protocol, "utf8").trim() === "7") return candidate;
+			if (readFileSync(protocol, "utf8").trim() === "9") return candidate;
 		} catch {
 			// 继续找下一个
 		}

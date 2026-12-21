@@ -1,6 +1,6 @@
 {
   "name": "dsh-shell-floatingball",
-  "version": "1.1.6",
+  "version": "1.1.8",
   "private": false,
   "description": "珍珠贝悬浮球：在 Windows 桌面显示 DSH 会话状态、任务进度与中文提示，通过受保护的本地接口同步设置。",
   "keywords": [
@@ -30,6 +30,7 @@
     "client.js",
     "cordis.patch.yml",
     "README.md",
+    "CHANGELOG.md",
     "INSTALL.md",
     "LICENSE",
     "icon.svg",
@@ -46,7 +47,7 @@
   "license": "BSD-3-Clause",
   "engines": {
     "node": ">=22.19",
-    "dsh": "^0.3.0-rc.2"
+    "dsh": "^0.3.0-rc.4"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.2",

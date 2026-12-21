@@ -19,6 +19,8 @@ const runtime = requireHost('./package.json').version;
 const options = { includePrerelease: true };
 assert.ok(engines?.dsh && semver.validRange(engines.dsh, options), 'missing or invalid engines.dsh');
 assert.ok(semver.subset(engines.dsh, '>=0.2.3', options), 'DSH range includes hosts without route admission');
+assert.ok(semver.satisfies('0.3.0-rc.4', engines.dsh, options), 'rc.4 must be supported');
+assert.ok(!semver.satisfies('0.3.0-rc.3', engines.dsh, options), 'expected rc.4 compatibility floor');
 assert.ok(semver.satisfies(runtime, engines.dsh, options), `unsupported test host ${runtime}`);
 console.log('PASS engines.dsh', engines.dsh, 'host', runtime);
 const { Context } = requireHost('@deepseek-ai/cordis');
